@@ -1,0 +1,126 @@
+import React, { useEffect, useState } from 'react';
+import { 
+  ArrowLeft, 
+  Clock, 
+  User, 
+  Sparkles 
+} from 'lucide-react';
+import { motion } from 'motion/react';
+import { Article } from '../types';
+
+interface ConseilsDetailProps {
+  slug: string;
+  onBack: () => void;
+  setActiveTab: (tab: string) => void;
+}
+
+export const ConseilsDetail: React.FC<ConseilsDetailProps> = ({ slug, onBack, setActiveTab }) => {
+  const [article, setArticle] = useState<Article | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch(`/api/conseils/${slug}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data.success) setArticle(data.article);
+      })
+      .catch(console.error)
+      .finally(() => setLoading(false));
+  }, [slug]);
+
+  if (loading) {
+    return (
+      <div className="py-20 text-center text-slate-500 space-y-3">
+        <div className="w-8 h-8 border-2 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
+        <p className="text-xs font-mono font-medium">Chargement de l'article...</p>
+      </div>
+    );
+  }
+
+  if (!article) {
+    return (
+      <div className="py-16 text-center space-y-4">
+        <h2 className="text-xl font-bold text-slate-900">Article non trouvé</h2>
+        <button onClick={onBack} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200">
+          Retour aux conseils
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <motion.div 
+      initial={{ opacity: 0, y: 15 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4 }}
+      className="max-w-3xl mx-auto space-y-8 pb-12"
+    >
+      
+      <button
+        onClick={onBack}
+        className="inline-flex items-center gap-2 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs border border-slate-200 transition cursor-pointer"
+      >
+        <ArrowLeft className="w-4 h-4 text-orange-500" />
+        <span>Retour aux conseils carrière</span>
+      </button>
+
+      <div className="bg-white/90 backdrop-blur-md border border-slate-200/90 rounded-3xl p-6 sm:p-10 space-y-6 shadow-xl shadow-slate-200/50">
+        
+        <div className="space-y-3 border-b border-slate-100 pb-6">
+          <div className="flex items-center gap-3 text-xs text-slate-500 font-medium">
+            <span className="px-3 py-1 rounded-full bg-orange-100 text-orange-700 font-bold border border-orange-200">
+              {article.category}
+            </span>
+            <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-slate-400" /> {article.readTime}</span>
+            <span>•</span>
+            <span>{article.publishedAt}</span>
+          </div>
+
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 leading-tight">
+            {article.title}
+          </h1>
+
+          <div className="flex items-center gap-2 text-xs text-emerald-700 font-bold">
+            <User className="w-3.5 h-3.5" />
+            <span>Par {article.author}</span>
+          </div>
+        </div>
+
+        <img src={article.imageUrl} alt={article.title} className="w-full h-64 object-cover rounded-2xl border border-slate-100 shadow-md" />
+
+        <div 
+          className="prose text-slate-700 text-sm leading-relaxed space-y-4 font-normal"
+          dangerouslySetInnerHTML={{ __html: article.content }}
+        ></div>
+
+        {/* Action Bottom Banner */}
+        <div className="p-6 bg-gradient-to-r from-orange-50 via-white to-emerald-50 border border-orange-200 rounded-2xl space-y-4 mt-8 shadow-md">
+          <div className="flex items-center gap-2 text-slate-900 font-extrabold text-sm">
+            <Sparkles className="w-4 h-4 text-orange-500" />
+            Besoin d'un coup de pouce professionnel ?
+          </div>
+          <p className="text-xs text-slate-600 font-medium">
+            Nos experts RH réécrivent votre CV et vous coachent pour vos futurs entretiens.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => setActiveTab('services')}
+              className="px-4 py-2 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-extrabold rounded-xl text-xs shadow-md shadow-orange-500/20 transition cursor-pointer"
+            >
+              Rédiger mon CV
+            </button>
+            <button
+              onClick={() => setActiveTab('admission')}
+              className="px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-extrabold rounded-xl text-xs transition cursor-pointer"
+            >
+              Déposer mon CV maintenant
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+    </motion.div>
+  );
+};
+

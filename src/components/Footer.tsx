@@ -1,0 +1,205 @@
+import React from 'react';
+import logoImg from '../assets/images/mboko_jobs_logo_1785221201633.jpg';
+import { 
+  Briefcase, 
+  Mail, 
+  MapPin, 
+  MessageSquare, 
+  Facebook, 
+  Video, 
+  Youtube, 
+  ShieldCheck,
+  ChevronRight
+} from 'lucide-react';
+
+interface FooterProps {
+  setActiveTab: (tab: string) => void;
+}
+
+export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
+  const handleNav = (tab: string) => {
+    setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <footer className="bg-slate-50 text-slate-700 border-t border-slate-200/80 pt-16 pb-12 relative overflow-hidden">
+      {/* Decorative Glow background */}
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3/4 h-32 bg-gradient-to-r from-orange-500/5 via-emerald-500/5 to-orange-500/5 blur-3xl rounded-full pointer-events-none"></div>
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 mb-12">
+          
+          {/* Col 1: Brand & Baseline */}
+          <div>
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-xl overflow-hidden p-0.5 bg-gradient-to-br from-emerald-500 to-orange-500 shadow-md shadow-orange-500/20">
+                <img 
+                  src={logoImg} 
+                  alt="Mboko Jobs Logo" 
+                  className="w-full h-full object-cover rounded-[10px]" 
+                />
+              </div>
+              <span className="text-xl font-black text-slate-900">
+                MBOKO <span className="text-orange-500">JOBS</span>
+              </span>
+            </div>
+            <p className="text-slate-600 text-xs leading-relaxed mb-6 font-medium">
+              Votre passerelle de référence vers l'emploi et le recrutement au Cameroun et dans la diaspora africaine. Accompagnement RH, visibilité PME et opportunités vérifiées.
+            </p>
+            <div className="flex items-center gap-3">
+              <a 
+                href="https://facebook.com" 
+                target="_blank" 
+                rel="noreferrer" 
+                className="w-9 h-9 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-slate-600 hover:text-orange-600 hover:border-orange-300 transition"
+                aria-label="Facebook Mboko Jobs"
+              >
+                <Facebook className="w-4 h-4" />
+              </a>
+              <a 
+                href="https://tiktok.com" 
+                target="_blank" 
+                rel="noreferrer" 
+                className="w-9 h-9 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-slate-600 hover:text-emerald-600 hover:border-emerald-300 transition"
+                aria-label="TikTok Mboko Jobs"
+              >
+                <Video className="w-4 h-4" />
+              </a>
+              <a 
+                href="https://youtube.com" 
+                target="_blank" 
+                rel="noreferrer" 
+                className="w-9 h-9 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-slate-600 hover:text-orange-600 hover:border-orange-300 transition"
+                aria-label="YouTube Mboko Jobs"
+              >
+                <Youtube className="w-4 h-4" />
+              </a>
+            </div>
+          </div>
+
+          {/* Col 2: Fast Navigation */}
+          <div>
+            <h3 className="text-slate-900 font-bold text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-orange-500"></span>
+              Navigation Rapide
+            </h3>
+            <ul className="space-y-2.5 text-xs font-medium">
+              <li>
+                <button onClick={() => handleNav('home')} className="hover:text-orange-600 transition flex items-center gap-1.5 text-slate-600">
+                  <ChevronRight className="w-3 h-3 text-emerald-600" /> Accueil
+                </button>
+              </li>
+              <li>
+                <button onClick={() => handleNav('admission')} className="hover:text-orange-600 transition flex items-center gap-1.5 text-orange-600 font-bold">
+                  <ChevronRight className="w-3 h-3 text-orange-500" /> Admission (Dépôt de CV)
+                </button>
+              </li>
+              <li>
+                <button onClick={() => handleNav('demandes-entreprises')} className="hover:text-orange-600 transition flex items-center gap-1.5 text-slate-600">
+                  <ChevronRight className="w-3 h-3 text-emerald-600" /> Demandes Recrutement / Stages
+                </button>
+              </li>
+              <li>
+                <button onClick={() => handleNav('visibilite')} className="hover:text-orange-600 transition flex items-center gap-1.5 text-slate-600">
+                  <ChevronRight className="w-3 h-3 text-emerald-600" /> Visibilité (Mini-sites PME)
+                </button>
+              </li>
+              <li>
+                <button onClick={() => handleNav('evenements')} className="hover:text-orange-600 transition flex items-center gap-1.5 text-slate-600">
+                  <ChevronRight className="w-3 h-3 text-emerald-600" /> Événements Recrutement
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          {/* Col 3: Services & Career Tips */}
+          <div>
+            <h3 className="text-slate-900 font-bold text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+              Services & Carrière
+            </h3>
+            <ul className="space-y-2.5 text-xs font-medium text-slate-600">
+              <li>
+                <button onClick={() => handleNav('services')} className="hover:text-emerald-700 transition flex items-center gap-1.5">
+                  <ChevronRight className="w-3 h-3 text-orange-500" /> Rédaction Professionnelle de CV
+                </button>
+              </li>
+              <li>
+                <button onClick={() => handleNav('services')} className="hover:text-emerald-700 transition flex items-center gap-1.5">
+                  <ChevronRight className="w-3 h-3 text-orange-500" /> Lettres de Motivation
+                </button>
+              </li>
+              <li>
+                <button onClick={() => handleNav('services')} className="hover:text-emerald-700 transition flex items-center gap-1.5">
+                  <ChevronRight className="w-3 h-3 text-orange-500" /> Coaching Entretien
+                </button>
+              </li>
+              <li>
+                <button onClick={() => handleNav('conseils')} className="hover:text-emerald-700 transition flex items-center gap-1.5">
+                  <ChevronRight className="w-3 h-3 text-orange-500" /> Articles & Conseils Pratiques
+                </button>
+              </li>
+              <li>
+                <button onClick={() => handleNav('a-propos')} className="hover:text-emerald-700 transition flex items-center gap-1.5">
+                  <ChevronRight className="w-3 h-3 text-orange-500" /> Notre Ambition RH
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          {/* Col 4: Contact & Support Info */}
+          <div>
+            <h3 className="text-slate-900 font-bold text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-orange-500"></span>
+              Contact & Support
+            </h3>
+            <div className="space-y-3 text-xs text-slate-600">
+              <a 
+                href="https://wa.me/12896301143" 
+                target="_blank" 
+                rel="noreferrer"
+                className="flex items-start gap-2.5 p-3 rounded-2xl bg-white border border-slate-200/90 shadow-sm hover:border-orange-300 transition group"
+              >
+                <MessageSquare className="w-4 h-4 text-emerald-600 mt-0.5" />
+                <div>
+                  <div className="font-bold text-slate-900 group-hover:text-orange-600">Service Client WhatsApp</div>
+                  <div className="text-orange-600 font-mono text-[11px] font-bold">+1 (289) 630 1143</div>
+                </div>
+              </a>
+
+              <a 
+                href="mailto:mbokojobs@gmail.com" 
+                className="flex items-center gap-2.5 text-slate-600 hover:text-orange-600 transition font-medium"
+              >
+                <Mail className="w-4 h-4 text-emerald-600" />
+                <span>mbokojobs@gmail.com</span>
+              </a>
+
+              <div className="flex items-center gap-2.5 text-slate-600 font-medium">
+                <MapPin className="w-4 h-4 text-emerald-600" />
+                <span>Yaoundé, Cameroun & Diaspora</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        {/* Bottom bar */}
+        <div className="pt-8 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
+          <div className="flex items-center gap-2 font-medium">
+            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+            <span>© 2026 Mboko Jobs. Tous droits réservés. Plateforme RH sécurisée.</span>
+          </div>
+          <div className="flex items-center gap-4 text-[11px] font-semibold">
+            <button onClick={() => handleNav('a-propos')} className="hover:text-orange-600">Ambition RH</button>
+            <span>•</span>
+            <button onClick={() => handleNav('contact')} className="hover:text-orange-600">Support & FAQ</button>
+          </div>
+        </div>
+
+      </div>
+    </footer>
+  );
+};
+

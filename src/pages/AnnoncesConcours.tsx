@@ -1,23 +1,25 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { collection, onSnapshot, addDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { useAuth } from '../context/AuthContext';
 import { PageHeroHeader } from '../components/PageHeroHeader';
+import { safeFetchJson } from '../lib/api';
 import { 
   Briefcase, 
-  GraduationCap, 
   Award, 
   MapPin, 
-  Calendar, 
   CheckCircle2, 
   Building2, 
   ArrowRight, 
-  Share2, 
-  Download, 
   MessageSquare, 
   X, 
   Clock, 
   FileText,
   BadgeAlert,
-  Sparkles
+  PlusCircle,
+  Send,
+  AlertCircle
 } from 'lucide-react';
 import { JobSearchBar } from '../components/JobSearchBar';
 
@@ -46,7 +48,7 @@ const mockOpportunities: OpportunityItem[] = [
     organization: 'Kumba Tech Solutions (PME Partenaire)',
     type: 'Emploi',
     location: 'Douala - Akwa',
-    deadline: '15 Août 2026',
+    deadline: '15 Août',
     publishedAt: 'Il y a 2 jours',
     contractType: 'CDI',
     salaryOrStipend: '450 000 - 650 000 FCFA / mois',
@@ -62,11 +64,11 @@ const mockOpportunities: OpportunityItem[] = [
   },
   {
     id: 'opp-2',
-    title: 'Concours Direct MINFOPRA 2026 - Administrateurs Civils',
+    title: 'Concours Direct MINFOPRA - Administrateurs Civils',
     organization: 'Ministère de la Fonction Publique & Réforme Admin',
     type: 'Concours',
     location: 'Centre d\'Examen : Yaoundé, Douala, Garoua, Bafoussam',
-    deadline: '30 Septembre 2026',
+    deadline: '30 Septembre',
     publishedAt: 'Il y a 1 jour',
     contractType: 'Fonction Publique Cameroun',
     degreeRequired: 'Master 2 en Droit, Science Politique ou Économie',
@@ -85,7 +87,7 @@ const mockOpportunities: OpportunityItem[] = [
     organization: 'Simbock Agro & Services',
     type: 'Stage',
     location: 'Yaoundé - Bastos',
-    deadline: '20 Août 2026',
+    deadline: '20 Août',
     publishedAt: 'Il y a 3 jours',
     contractType: 'Stage Pro (6 mois - Récupérable en CDI)',
     salaryOrStipend: 'Gratification mensuelle 100 000 FCFA',
@@ -100,11 +102,11 @@ const mockOpportunities: OpportunityItem[] = [
   },
   {
     id: 'opp-4',
-    title: 'Bourse d\'Étude d\'Excellence BAFD 2026-2027',
+    title: 'Bourse d\'Étude d\'Excellence BAD - Master Professionnel',
     organization: 'Banque Africaine de Développement (BAD)',
     type: 'Bourse',
     location: 'International / Master en Ligne ou Présentiel',
-    deadline: '10 Octobre 2026',
+    deadline: '10 Octobre',
     publishedAt: 'Il y a 5 jours',
     contractType: 'Bourse d\'Étude Complète',
     salaryOrStipend: 'Prise en charge à 100% (Frais scolarité + Bourse de vie)',
@@ -123,7 +125,7 @@ const mockOpportunities: OpportunityItem[] = [
     organization: 'Cabinet RH & Audit Partenaire',
     type: 'Emploi',
     location: 'Garoua, Cameroun',
-    deadline: '28 Août 2026',
+    deadline: '28 Août',
     publishedAt: 'Il y a 4 jours',
     contractType: 'CDI',
     salaryOrStipend: '300 000 - 400 000 FCFA / mois',
@@ -142,7 +144,7 @@ const mockOpportunities: OpportunityItem[] = [
     organization: 'Université de Yaoundé I - ENSPY',
     type: 'Concours',
     location: 'Centres de Composition : Yaoundé, Douala, Bafoussam, Garoua',
-    deadline: '15 Septembre 2026',
+    deadline: '15 Septembre',
     publishedAt: 'Il y a 6 jours',
     contractType: 'Concours d\'Entrée Grande École',
     degreeRequired: 'Baccalauréat C, D, E, F, TI ou GCE A Level',
@@ -167,6 +169,7 @@ export const AnnoncesConcours: React.FC<AnnoncesConcoursProps> = ({
   initialSearchQuery = '',
   initialLocationQuery = ''
 }) => {
+  const { currentUser } = useAuth();
   const [selectedType, setSelectedType] = useState<'Tous' | 'Emploi' | 'Stage' | 'Concours' | 'Bourse'>('Tous');
   const [searchKeyword, setSearchKeyword] = useState(initialSearchQuery);
   const [searchLocation, setSearchLocation] = useState(initialLocationQuery);
@@ -174,6 +177,142 @@ export const AnnoncesConcours: React.FC<AnnoncesConcoursProps> = ({
   const [contractFilter, setContractFilter] = useState('Tous');
   const [sortOrder, setSortOrder] = useState<'recent' | 'oldest' | 'deadline'>('recent');
   const [selectedOpportunity, setSelectedOpportunity] = useState<OpportunityItem | null>(null);
+  const [firestoreOpps, setFirestoreOpps] = useState<OpportunityItem[]>([]);
+  const [backendOpps, setBackendOpps] = useState<OpportunityItem[]>([]);
+
+  // Publish Opportunity Modal State
+  const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [publishSuccess, setPublishSuccess] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const [newOpp, setNewOpp] = useState({
+    title: '',
+    organization: currentUser?.name || '',
+    type: 'Emploi' as 'Emploi' | 'Stage' | 'Concours' | 'Bourse',
+    location: 'Douala, Cameroun',
+    deadline: '',
+    contractType: 'CDI',
+    salaryOrStipend: '',
+    degreeRequired: 'Licence / Master',
+    description: '',
+    requirements: '',
+    whatsAppContact: '237699001122'
+  });
+
+  const loadBackendOpportunities = () => {
+    safeFetchJson('/api/opportunities').then((data) => {
+      if (data?.success && Array.isArray(data.opportunities)) {
+        setBackendOpps(data.opportunities);
+      }
+    });
+  };
+
+  const handlePublishOpportunity = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newOpp.title || !newOpp.organization || !newOpp.description) {
+      return;
+    }
+    setIsPublishing(true);
+    setPublishError(null);
+    try {
+      const oppData = {
+        title: newOpp.title,
+        organization: newOpp.organization,
+        type: newOpp.type,
+        location: newOpp.location || 'Cameroun',
+        deadline: newOpp.deadline || 'Ouvert',
+        publishedAt: 'Aujourd\'hui',
+        contractType: newOpp.contractType,
+        salaryOrStipend: newOpp.salaryOrStipend || 'Selon profil',
+        degreeRequired: newOpp.degreeRequired || 'Non spécifié',
+        description: newOpp.description,
+        requirements: newOpp.requirements
+          ? newOpp.requirements.split('\n').map(r => r.trim()).filter(Boolean)
+          : ['Dossier de candidature complet', 'Disponibilité immédiate'],
+        whatsAppContact: newOpp.whatsAppContact || '237699001122',
+        isHot: true,
+        createdAt: new Date().toISOString(),
+        authorEmail: currentUser?.email || 'recruteur@mbokojobs.com'
+      };
+
+      // 1. Persist via backend API (Supabase + notifications)
+      const res = await fetch('/api/opportunities', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(oppData)
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setPublishError(data?.message || 'Erreur serveur lors de la publication de l\'opportunité.');
+        return;
+      }
+
+      // 2. Sync to Firestore
+      try {
+        await addDoc(collection(db, 'opportunities'), oppData);
+      } catch (fsErr) {
+        console.warn('Firestore opportunities sync warning:', fsErr);
+      }
+
+      loadBackendOpportunities();
+      setPublishSuccess(true);
+      setTimeout(() => {
+        setPublishSuccess(false);
+        setIsPublishModalOpen(false);
+        setNewOpp({
+          title: '',
+          organization: currentUser?.name || '',
+          type: 'Emploi',
+          location: 'Douala, Cameroun',
+          deadline: '',
+          contractType: 'CDI',
+          salaryOrStipend: '',
+          degreeRequired: 'Licence / Master',
+          description: '',
+          requirements: '',
+          whatsAppContact: '237699001122'
+        });
+      }, 1500);
+    } catch (err: any) {
+      console.error(err);
+      setPublishError('Erreur réseau lors de la publication. Veuillez réessayer.');
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
+  // Fetch live opportunities from Backend API & Firestore
+  useEffect(() => {
+    loadBackendOpportunities();
+
+    const unsubscribe = onSnapshot(collection(db, 'opportunities'), (snapshot) => {
+      const liveList: OpportunityItem[] = [];
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        liveList.push({
+          id: docSnap.id,
+          title: data.title || 'Opportunité Sans Titre',
+          organization: data.organization || 'Entreprise Partenaire',
+          type: (data.type as any) || 'Emploi',
+          location: data.location || 'Cameroun',
+          deadline: data.deadline || 'Ouvert',
+          publishedAt: 'Récemment',
+          contractType: data.contractType || 'CDI / Contrat Local',
+          salaryOrStipend: data.salaryOrStipend || 'Selon profil',
+          degreeRequired: data.degreeRequired || 'Bac / Licence / Master',
+          description: data.description || 'Description de l\'opportunité.',
+          requirements: Array.isArray(data.requirements) ? data.requirements : ['Expérience exigée', 'Dossier complet'],
+          whatsAppContact: data.whatsAppContact || '237699001122',
+          isHot: true
+        });
+      });
+      setFirestoreOpps(liveList);
+    }, (err) => {
+      console.warn('Erreur synchronisation Firestore opportunities:', err);
+    });
+
+    return () => unsubscribe();
+  }, []);
 
   const handleSearch = (kw: string, loc: string, cat: string) => {
     setSearchKeyword(kw);
@@ -181,8 +320,21 @@ export const AnnoncesConcours: React.FC<AnnoncesConcoursProps> = ({
     setSearchCategory(cat);
   };
 
+  const allOpportunities = useMemo(() => {
+    const merged: OpportunityItem[] = [];
+    const seenKeys = new Set<string>();
+    for (const item of [...backendOpps, ...firestoreOpps, ...mockOpportunities]) {
+      const key = `${item.title.toLowerCase()}::${item.organization.toLowerCase()}`;
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        merged.push(item);
+      }
+    }
+    return merged;
+  }, [backendOpps, firestoreOpps]);
+
   const filteredOpportunities = useMemo(() => {
-    let result = mockOpportunities.filter((opp) => {
+    let result = allOpportunities.filter((opp) => {
       // Type Tab filter
       if (selectedType !== 'Tous' && opp.type !== selectedType) return false;
       
@@ -232,7 +384,7 @@ export const AnnoncesConcours: React.FC<AnnoncesConcoursProps> = ({
     }
 
     return result;
-  }, [selectedType, searchKeyword, searchLocation, searchCategory, contractFilter, sortOrder]);
+  }, [allOpportunities, selectedType, searchKeyword, searchLocation, searchCategory, contractFilter, sortOrder]);
 
   return (
     <motion.div 
@@ -244,7 +396,7 @@ export const AnnoncesConcours: React.FC<AnnoncesConcoursProps> = ({
       
       {/* Header Banner - FULL WIDTH */}
       <PageHeroHeader
-        badge="Passerelle Opportunités RH Cameroun"
+        badge="Portail Opportunités & Emplois Cameroun"
         title="Annonces d'Emploi,"
         highlightText="Stages & Concours MINFOPRA"
         description="Retrouvez toutes les offres vérifiées des PME camerounaises et les arrêtés officiels des concours administratifs (MINFOPRA, ENAM, Police, Armée) mis à jour quotidiennement."
@@ -334,8 +486,18 @@ export const AnnoncesConcours: React.FC<AnnoncesConcoursProps> = ({
             </div>
           </div>
 
-          <div className="text-xs text-slate-500 font-extrabold bg-white px-3 py-1.5 rounded-xl border border-slate-200">
-            <span className="text-orange-600">{filteredOpportunities.length}</span> opportunité(s) affichée(s)
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={() => setIsPublishModalOpen(true)}
+              className="px-3.5 py-2 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-extrabold rounded-xl text-xs shadow-md shadow-orange-500/20 flex items-center gap-1.5 cursor-pointer transition active:scale-95 shrink-0"
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span>Publier une Offre</span>
+            </button>
+
+            <div className="text-xs text-slate-500 font-extrabold bg-white px-3 py-1.5 rounded-xl border border-slate-200 shrink-0">
+              <span className="text-orange-600">{filteredOpportunities.length}</span> opportunité(s)
+            </div>
           </div>
         </div>
       </div>
@@ -552,6 +714,203 @@ export const AnnoncesConcours: React.FC<AnnoncesConcoursProps> = ({
                 )}
               </div>
 
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* PUBLISH NEW OPPORTUNITY MODAL */}
+      <AnimatePresence>
+        {isPublishModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 space-y-6 shadow-2xl relative my-8 max-h-[90vh] overflow-y-auto"
+            >
+              <button
+                onClick={() => setIsPublishModalOpen(false)}
+                className="absolute top-5 right-5 p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 transition cursor-pointer"
+                aria-label="Fermer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              <div className="space-y-1">
+                <span className="px-3 py-1 rounded-full text-[10px] font-extrabold bg-orange-100 text-orange-800 border border-orange-200 inline-block">
+                  Recrutement & Publication Officielle
+                </span>
+                <h2 className="text-2xl font-black text-slate-900">
+                  Publier une Opportunité d'Emploi ou Concours
+                </h2>
+                <p className="text-xs text-slate-500 font-medium">
+                  Votre annonce sera enregistrée en direct dans la base de données Mboko Jobs et consultable immédiatement.
+                </p>
+              </div>
+
+              {publishSuccess ? (
+                <div className="p-6 bg-emerald-50 border border-emerald-200 rounded-2xl text-center space-y-2">
+                  <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
+                  <h3 className="text-base font-extrabold text-emerald-900">Annonce publiée avec succès !</h3>
+                  <p className="text-xs text-emerald-700">L'opportunité est désormais en ligne dans le flux des candidats.</p>
+                </div>
+              ) : (
+                <form onSubmit={handlePublishOpportunity} className="space-y-4">
+                  {publishError && (
+                    <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs font-medium flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                      <span>{publishError}</span>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1 sm:col-span-2">
+                      <label className="text-xs font-bold text-slate-700">Titre de l'Opportunité / Poste *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="ex: Comptable Général OHADA / Chef de Projet BTP"
+                        value={newOpp.title}
+                        onChange={(e) => setNewOpp({ ...newOpp, title: e.target.value })}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 font-medium"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700">Entreprise ou Organisme *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="ex: Société Générale Cameroun"
+                        value={newOpp.organization}
+                        onChange={(e) => setNewOpp({ ...newOpp, organization: e.target.value })}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 font-medium"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700">Type d'Opportunité</label>
+                      <select
+                        value={newOpp.type}
+                        onChange={(e) => setNewOpp({ ...newOpp, type: e.target.value as any })}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 font-medium cursor-pointer"
+                      >
+                        <option value="Emploi">Emploi CDI / CDD</option>
+                        <option value="Stage">Stage Académique / Professionnel</option>
+                        <option value="Concours">Concours Administratif / Grande École</option>
+                        <option value="Bourse">Bourse d'Études</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700">Ville / Région au Cameroun</label>
+                      <input
+                        type="text"
+                        placeholder="ex: Douala - Akwa ou Yaoundé"
+                        value={newOpp.location}
+                        onChange={(e) => setNewOpp({ ...newOpp, location: e.target.value })}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 font-medium"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700">Type de Contrat</label>
+                      <input
+                        type="text"
+                        placeholder="ex: CDI / CDD 1 an / Stage 6 mois"
+                        value={newOpp.contractType}
+                        onChange={(e) => setNewOpp({ ...newOpp, contractType: e.target.value })}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 font-medium"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700">Date Limite de Candidature</label>
+                      <input
+                        type="text"
+                        placeholder="ex: 30 Septembre"
+                        value={newOpp.deadline}
+                        onChange={(e) => setNewOpp({ ...newOpp, deadline: e.target.value })}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 font-medium"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700">Rémunération / Salaire estimé</label>
+                      <input
+                        type="text"
+                        placeholder="ex: 350 000 - 500 000 FCFA"
+                        value={newOpp.salaryOrStipend}
+                        onChange={(e) => setNewOpp({ ...newOpp, salaryOrStipend: e.target.value })}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 font-medium"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700">Diplôme ou Niveau Requis</label>
+                      <input
+                        type="text"
+                        placeholder="ex: Bac+3 / Licence / Master / BTS"
+                        value={newOpp.degreeRequired}
+                        onChange={(e) => setNewOpp({ ...newOpp, degreeRequired: e.target.value })}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 font-medium"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700">Numéro WhatsApp Recrutement</label>
+                      <input
+                        type="text"
+                        placeholder="ex: 237699001122"
+                        value={newOpp.whatsAppContact}
+                        onChange={(e) => setNewOpp({ ...newOpp, whatsAppContact: e.target.value })}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 font-medium"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-700">Description Complète du Poste *</label>
+                    <textarea
+                      required
+                      rows={3}
+                      placeholder="Décrivez les missions principales, les responsabilités et le contexte du recrutement..."
+                      value={newOpp.description}
+                      onChange={(e) => setNewOpp({ ...newOpp, description: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 font-medium resize-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-700">Exigences & Compétences (une par ligne)</label>
+                    <textarea
+                      rows={2}
+                      placeholder="Maîtrise de la suite bureautique&#10;Expérience minimale de 2 ans&#10;Excellente élocution"
+                      value={newOpp.requirements}
+                      onChange={(e) => setNewOpp({ ...newOpp, requirements: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 font-medium resize-none"
+                    />
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setIsPublishModalOpen(false)}
+                      className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:text-slate-900 transition"
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isPublishing}
+                      className="px-6 py-2.5 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-extrabold rounded-xl text-xs shadow-md shadow-orange-500/20 transition flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <Send className="w-4 h-4" />
+                      <span>{isPublishing ? 'Enregistrement en direct...' : 'Enregistrer et Publier'}</span>
+                    </button>
+                  </div>
+                </form>
+              )}
             </motion.div>
           </div>
         )}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageHeroHeader } from '../components/PageHeroHeader';
 import { 
   Building2, 
@@ -6,16 +6,23 @@ import {
   CheckCircle2, 
   MessageSquare, 
   AlertCircle, 
-  Upload
+  Upload,
+  Lock,
+  LogIn
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { useAuth } from '../context/AuthContext';
+import { collection, addDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 
 export const DemandesEntreprises: React.FC = () => {
+  const { currentUser, openAuth } = useAuth();
+
   const [formData, setFormData] = useState({
-    companyName: '',
-    contactPerson: '',
-    phoneWhatsApp: '',
-    email: '',
+    companyName: currentUser?.name || '',
+    contactPerson: currentUser?.name || '',
+    phoneWhatsApp: currentUser?.phone || '',
+    email: currentUser?.email || '',
     location: 'Yaoundé, Cameroun',
     needType: 'Recrutement (CDI/CDD)',
     jobTitle: '',
@@ -26,6 +33,18 @@ export const DemandesEntreprises: React.FC = () => {
     salaryBudget: ''
   });
 
+  useEffect(() => {
+    if (currentUser) {
+      setFormData(prev => ({
+        ...prev,
+        companyName: prev.companyName || currentUser.name || '',
+        contactPerson: prev.contactPerson || currentUser.name || '',
+        email: prev.email || currentUser.email || '',
+        phoneWhatsApp: prev.phoneWhatsApp || currentUser.phone || ''
+      }));
+    }
+  }, [currentUser]);
+
   const [descFile, setDescFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [successData, setSuccessData] = useState<{
@@ -35,7 +54,21 @@ export const DemandesEntreprises: React.FC = () => {
   } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const handleFileInputClick = (e: React.MouseEvent<HTMLInputElement>) => {
+    if (!currentUser) {
+      e.preventDefault();
+      setErrorMessage('Inscription ou connexion entreprise obligatoire : Votre entreprise doit être inscrite et connectée sur Mboko Jobs pour joindre un document ou soumettre une demande.');
+      openAuth();
+    }
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!currentUser) {
+      setErrorMessage('Inscription ou connexion entreprise obligatoire : Votre entreprise doit être inscrite et connectée sur Mboko Jobs pour joindre un document ou soumettre une demande.');
+      openAuth();
+      e.target.value = '';
+      return;
+    }
     if (e.target.files && e.target.files[0]) {
       setDescFile(e.target.files[0]);
     }
@@ -43,6 +76,13 @@ export const DemandesEntreprises: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!currentUser) {
+      setErrorMessage('Inscription ou connexion entreprise obligatoire : Votre entreprise doit être inscrite et connectée sur Mboko Jobs pour soumettre une demande.');
+      openAuth();
+      return;
+    }
+
     if (!formData.companyName || !formData.contactPerson || !formData.phoneWhatsApp || !formData.jobTitle) {
       setErrorMessage('Veuillez remplir les champs obligatoires (Nom Entreprise, Contact, Téléphone, Poste recherché).');
       return;
@@ -61,16 +101,32 @@ export const DemandesEntreprises: React.FC = () => {
         body: payload
       });
 
-      const data = await res.json();
-      if (data.success) {
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok || !data?.success) {
+        setErrorMessage(data?.message || 'Erreur serveur lors de l\'enregistrement de votre demande.');
+        return;
+      }
+
+      // Save to real Firestore collection
+      try {
+        await addDoc(collection(db, 'employer_requests'), {
+            ...formData,
+            userId: currentUser.id,
+            userEmail: currentUser.email,
+            descriptionFileName: descFile ? descFile.name : null,
+            createdAt: new Date().toISOString(),
+            status: 'Reçue - En cours de qualification RH'
+          });
+        } catch (dbErr) {
+          console.warn('Sauvegarde Firestore effectuée avec avertissement:', dbErr);
+        }
+
         setSuccessData({
           message: data.message,
           whatsAppUrl: data.whatsAppUrl,
           adminEmail: data.adminEmail
         });
-      } else {
-        setErrorMessage(data.message || 'Erreur lors de l\'enregistrement de votre demande.');
-      }
     } catch (err) {
       console.error(err);
       setErrorMessage('Impossible d\'enregistrer la demande pour le moment.');
@@ -153,6 +209,44 @@ export const DemandesEntreprises: React.FC = () => {
         /* FORMULAR RECRUTEMENT */
         <form onSubmit={handleSubmit} className="bg-white/90 backdrop-blur-md border border-slate-200/90 rounded-3xl p-6 sm:p-10 space-y-8 shadow-xl shadow-slate-200/50">
           
+          {/* USER AUTH VERIFICATION BANNER */}
+          {currentUser ? (
+            <div className="bg-emerald-50 border border-emerald-300/80 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-emerald-900 font-medium">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                <div>
+                  <span>Compte Entreprise Connecté : <strong className="text-emerald-950 font-bold">{currentUser.name}</strong></span>
+                  <span className="block text-[11px] text-emerald-700 font-mono">{currentUser.email}</span>
+                </div>
+              </div>
+              <span className="px-3 py-1 bg-emerald-200/80 text-emerald-800 rounded-lg text-[10px] font-black uppercase tracking-wider">
+                Espace Recruteur Vérifié
+              </span>
+            </div>
+          ) : (
+            <div className="bg-amber-50/95 border-2 border-amber-400/80 rounded-2xl p-5 space-y-3 shadow-lg shadow-amber-500/5">
+              <div className="flex items-start gap-3">
+                <div className="p-2 bg-amber-500 text-white rounded-xl shrink-0 shadow-md">
+                  <Building2 className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-sm font-black text-amber-950">Inscription / Connexion Entreprise Obligatoire</h3>
+                  <p className="text-xs text-amber-900 leading-relaxed font-medium">
+                    Les entreprises et PME ne peuvent pas exprimer de besoin en personnel sans être au préalable inscrites ou connectées. Inscrivez votre établissement gratuitement pour publier vos besoins.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={openAuth}
+                className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-extrabold text-xs rounded-xl shadow-md shadow-orange-500/20 transition flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>Créer ou Se connecter à un Compte Entreprise</span>
+              </button>
+            </div>
+          )}
+
           {errorMessage && (
             <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-xs flex items-center gap-3 font-medium">
               <AlertCircle className="w-5 h-5 text-red-500 shrink-0" />
@@ -356,6 +450,7 @@ export const DemandesEntreprises: React.FC = () => {
               <input
                 type="file"
                 accept=".pdf,.doc,.docx"
+                onClick={handleFileInputClick}
                 onChange={handleFileChange}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
               />

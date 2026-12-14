@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Header } from './components/Header';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { Footer } from './components/Footer';
 import { FloatingContactWidget } from './components/FloatingContactWidget';
 import { AuthModal, UserProfile } from './components/AuthModal';
 import { SplashScreen } from './components/SplashScreen';
+import { useSEO } from './hooks/useSEO';
+import { useAuth } from './context/AuthContext';
 
 import { Home } from './pages/Home';
 import { AnnoncesConcours } from './pages/AnnoncesConcours';
@@ -53,6 +56,12 @@ const HASH_TO_TAB: Record<string, string> = {
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [activeTab, setActiveTabState] = useState<string>('home');
+
+  // Central Auth Context Hook
+  const { currentUser, login, logout, isAuthOpen, openAuth, closeAuth } = useAuth();
+
+  // Dynamic SEO meta tags management
+  useSEO(activeTab);
   const [selectedMiniSiteSlug, setSelectedMiniSiteSlug] = useState<string | null>(null);
   const [selectedArticleSlug, setSelectedArticleSlug] = useState<string | null>(null);
   const [homeSearchKeywords, setHomeSearchKeywords] = useState<string>('');
@@ -65,20 +74,6 @@ export default function App() {
       window.location.hash = TAB_TO_HASH[tab];
     }
   };
-
-  // Auth State
-  const [isAuthOpen, setIsAuthOpen] = useState(false);
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
-    const saved = localStorage.getItem('mboko_jobs_user');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {
-        return null;
-      }
-    }
-    return null;
-  });
 
   // URL Hash Listener for deep linking & browser history support
   useEffect(() => {
@@ -140,15 +135,6 @@ export default function App() {
     setHomeSearchLocation(location);
     setActiveTab('annonces-concours');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleLoginSuccess = (user: UserProfile) => {
-    setCurrentUser(user);
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem('mboko_jobs_user');
-    setCurrentUser(null);
   };
 
   const renderActivePage = () => {
@@ -223,63 +209,72 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-slate-900 flex flex-col font-sans selection:bg-orange-500 selection:text-white relative overflow-x-hidden">
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-emerald-600 selection:text-white relative overflow-x-hidden">
       
-      {/* High-End Launch Splash Screen */}
-      {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
+      {/* 10-Second Executive Circular Splash Screen */}
+      {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} durationSeconds={10} />}
 
-      {/* Background Soft Ambient Glows */}
-      <div className="fixed top-0 left-1/4 w-[500px] h-[500px] bg-orange-500/5 blur-[140px] rounded-full pointer-events-none z-0"></div>
-      <div className="fixed bottom-10 right-10 w-[600px] h-[600px] bg-emerald-500/5 blur-[160px] rounded-full pointer-events-none z-0"></div>
+      {/* Modern Responsive Container Shell */}
+      <div className="w-full max-w-[1600px] mx-auto bg-white min-h-screen shadow-sm lg:border-x lg:border-slate-200/80 flex flex-col relative">
 
-      {/* Top Header Navbar */}
-      <Header 
-        activeTab={activeTab === 'mini-site-detail' ? 'visibilite' : activeTab === 'article-detail' ? 'conseils' : activeTab} 
-        setActiveTab={setActiveTab} 
-        currentUser={currentUser}
-        onOpenAuth={() => setIsAuthOpen(true)}
-        onLogout={handleLogout}
-      />
+        {/* Header Navbar */}
+        <Header 
+          activeTab={activeTab === 'mini-site-detail' ? 'visibilite' : activeTab === 'article-detail' ? 'conseils' : activeTab} 
+          setActiveTab={setActiveTab} 
+          currentUser={currentUser}
+          onOpenAuth={openAuth}
+          onLogout={logout}
+        />
 
-      {/* Main Content Area - Full Width Banners with Constrained Page Sub-sections */}
-      <main className="flex-1 w-full relative z-10 pb-16">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeTab}
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ 
-              opacity: 1, 
-              y: 0,
-              transition: {
-                duration: 0.35,
-                ease: [0.22, 1, 0.36, 1]
-              }
-            }}
-            exit={{ 
-              opacity: 0, 
-              y: -12,
-              transition: { duration: 0.2 }
-            }}
-          >
-            {renderActivePage()}
-          </motion.div>
-        </AnimatePresence>
-      </main>
+        {/* Main Content Area */}
+        <main className="flex-1 w-full relative z-10 pb-24 md:pb-16">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ 
+                opacity: 1, 
+                y: 0,
+                transition: {
+                  duration: 0.25,
+                  ease: 'easeOut'
+                }
+              }}
+              exit={{ 
+                opacity: 0, 
+                y: -6,
+                transition: { duration: 0.15 }
+              }}
+            >
+              {renderActivePage()}
+            </motion.div>
+          </AnimatePresence>
+        </main>
 
-      {/* Floating Call & Authentic WhatsApp Support Button */}
-      <FloatingContactWidget onOpenAuth={() => setIsAuthOpen(true)} />
+        {/* Direct WhatsApp Support Button */}
+        <FloatingContactWidget onOpenAuth={openAuth} />
 
-      {/* Auth Modal */}
-      <AuthModal
-        isOpen={isAuthOpen}
-        onClose={() => setIsAuthOpen(false)}
-        onLoginSuccess={handleLoginSuccess}
-      />
+        {/* Auth Modal */}
+        <AuthModal
+          isOpen={isAuthOpen}
+          onClose={closeAuth}
+          onLoginSuccess={login}
+        />
 
-      {/* Footer */}
-      <Footer 
-        setActiveTab={setActiveTab} 
-      />
+        {/* Footer */}
+        <Footer 
+          setActiveTab={setActiveTab} 
+        />
+
+        {/* Mobile Bottom Navigation */}
+        <MobileBottomNav 
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          currentUser={currentUser}
+          onOpenAuth={openAuth}
+        />
+
+      </div>
 
     </div>
   );

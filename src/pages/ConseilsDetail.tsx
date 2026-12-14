@@ -3,10 +3,12 @@ import {
   ArrowLeft, 
   Clock, 
   User, 
-  Sparkles 
+  Award 
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Article } from '../types';
+import { safeFetchJson } from '../lib/api';
+import { useSEO } from '../hooks/useSEO';
 
 interface ConseilsDetailProps {
   slug: string;
@@ -18,13 +20,18 @@ export const ConseilsDetail: React.FC<ConseilsDetailProps> = ({ slug, onBack, se
   const [article, setArticle] = useState<Article | null>(null);
   const [loading, setLoading] = useState(true);
 
+  useSEO(`article-${slug}`, article ? {
+    title: `${article.title} | Conseils Carrière Mboko Jobs`,
+    description: article.excerpt || article.content.substring(0, 160),
+    ogImage: article.imageUrl,
+    canonicalUrl: window.location.href
+  } : undefined);
+
   useEffect(() => {
-    fetch(`/api/conseils/${slug}`)
-      .then(res => res.json())
+    safeFetchJson(`/api/conseils/${slug}`)
       .then(data => {
-        if (data.success) setArticle(data.article);
+        if (data?.success) setArticle(data.article);
       })
-      .catch(console.error)
       .finally(() => setLoading(false));
   }, [slug]);
 
@@ -96,7 +103,7 @@ export const ConseilsDetail: React.FC<ConseilsDetailProps> = ({ slug, onBack, se
         {/* Action Bottom Banner */}
         <div className="p-6 bg-gradient-to-r from-orange-50 via-white to-emerald-50 border border-orange-200 rounded-2xl space-y-4 mt-8 shadow-md">
           <div className="flex items-center gap-2 text-slate-900 font-extrabold text-sm">
-            <Sparkles className="w-4 h-4 text-orange-500" />
+            <Award className="w-4 h-4 text-orange-500" />
             Besoin d'un coup de pouce professionnel ?
           </div>
           <p className="text-xs text-slate-600 font-medium">

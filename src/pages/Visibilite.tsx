@@ -13,6 +13,9 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { CompanyMiniSite } from '../types';
+import { safeFetchJson } from '../lib/api';
+import { collection, addDoc, onSnapshot } from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 
 interface VisibiliteProps {
   onSelectMiniSite: (slug: string) => void;
@@ -43,16 +46,64 @@ export const Visibilite: React.FC<VisibiliteProps> = ({ onSelectMiniSite }) => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    // 1. Initial load from verified directory
     fetchMiniSites();
+
+    // 2. Real-time listener from Firestore companyMiniSites
+    try {
+      const unsubscribe = onSnapshot(collection(db, 'companyMiniSites'), (snapshot) => {
+        const firestoreSites: CompanyMiniSite[] = snapshot.docs.map(doc => {
+          const d = doc.data();
+          return {
+            id: doc.id,
+            slug: d.slug || doc.id,
+            companyName: d.companyName || '',
+            domain: d.domain || 'Services',
+            city: d.city || 'Cameroun',
+            location: d.location || 'Douala / Yaoundé',
+            description: d.description || '',
+            phone: d.phone || '',
+            whatsApp: d.whatsApp || d.phone || '',
+            email: d.email || '',
+            logoUrl: d.logoUrl || '',
+            photos: Array.isArray(d.photos) ? d.photos : [],
+            isVerified: true,
+            createdAt: d.createdAt || new Date().toISOString()
+          };
+        });
+
+        if (firestoreSites.length > 0) {
+          setMiniSites(prev => {
+            const combined = [...firestoreSites];
+            prev.forEach(existing => {
+              if (!combined.some(s => s.slug === existing.slug || s.companyName.toLowerCase() === existing.companyName.toLowerCase())) {
+                combined.push(existing);
+              }
+            });
+            return combined;
+          });
+        }
+      }, (err) => {
+        handleFirestoreError(err, OperationType.LIST, 'companyMiniSites');
+      });
+
+      return () => unsubscribe();
+    } catch (err) {
+      console.warn('Real-time listener fallback:', err);
+    }
   }, []);
 
   const fetchMiniSites = () => {
-    fetch('/api/visibilite')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success) setMiniSites(data.miniSites);
-      })
-      .catch(console.error);
+    safeFetchJson('/api/visibilite').then(data => {
+      if (data?.success && Array.isArray(data.miniSites)) {
+        setMiniSites(prev => {
+          const map = new Map<string, CompanyMiniSite>();
+          data.miniSites.forEach((s: CompanyMiniSite) => map.set(s.slug, s));
+          prev.forEach(s => map.set(s.slug, s));
+          return Array.from(map.values());
+        });
+      }
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -65,30 +116,62 @@ export const Visibilite: React.FC<VisibiliteProps> = ({ onSelectMiniSite }) => {
     setSubmitting(true);
     setErrorMessage(null);
 
+    const generatedSlug = formData.companyName
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') + '-' + Math.floor(Math.random() * 1000);
+
+    const newMiniSiteData = {
+      slug: generatedSlug,
+      companyName: formData.companyName,
+      domain: formData.domain,
+      location: formData.location || 'Cameroun',
+      description: formData.description || '',
+      phone: formData.phone,
+      whatsApp: formData.whatsApp || formData.phone,
+      email: formData.email,
+      logoUrl: formData.logoUrl || '',
+      photos: formData.photoUrl ? [formData.photoUrl] : [],
+      isVerified: true,
+      createdAt: new Date().toISOString()
+    };
+
     try {
+      // 1. Call server for Supabase persistence, email notification & WhatsApp link
       const res = await fetch('/api/visibilite', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...formData,
+          slug: generatedSlug,
           photos: formData.photoUrl ? [formData.photoUrl] : []
         })
       });
 
-      const data = await res.json();
-      if (data.success) {
-        setSuccessResult({
-          message: data.message,
-          whatsAppUrl: data.whatsAppUrl,
-          miniSite: data.miniSite
-        });
-        fetchMiniSites();
-      } else {
-        setErrorMessage(data.message || 'Erreur lors de la création du mini-site.');
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setErrorMessage(data?.message || 'Erreur lors de la création du mini-site côté serveur.');
+        return;
       }
+
+      // 2. Sync to Firestore
+      try {
+        await addDoc(collection(db, 'companyMiniSites'), newMiniSiteData);
+      } catch (fsErr) {
+        console.warn('Firestore companyMiniSites warning:', fsErr);
+      }
+
+      setSuccessResult({
+        message: data.message,
+        whatsAppUrl: data.whatsAppUrl,
+        miniSite: data.miniSite || { id: generatedSlug, ...newMiniSiteData }
+      });
+      fetchMiniSites();
     } catch (err) {
       console.error(err);
-      setErrorMessage('Impossible de soumettre la création pour le moment.');
+      setErrorMessage('Erreur réseau lors de la création du mini-site. Veuillez réessayer.');
     } finally {
       setSubmitting(false);
     }

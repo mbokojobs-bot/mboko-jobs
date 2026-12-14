@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
+    "@supabase/supabase-js": "^2.120.0",
     "@tailwindcss/vite": "^4.1.14",
     "@types/three": "^0.185.1",
     "@vitejs/plugin-react": "^5.0.4",
@@ -25,6 +26,7 @@
     "nodemailer": "^9.0.3",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
+    "resend": "^6.44.0",
     "three": "^0.185.1",
     "vite": "^6.2.3"
   },

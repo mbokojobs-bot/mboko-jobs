@@ -11,9 +11,17 @@ import {
   Briefcase, 
   CheckCircle2, 
   ArrowRight,
-  ShieldCheck,
-  Sparkles
+  Loader2
 } from 'lucide-react';
+import { 
+  createUserWithEmailAndPassword, 
+  signInWithEmailAndPassword, 
+  updateProfile,
+  GoogleAuthProvider,
+  signInWithPopup
+} from 'firebase/auth';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
+import { auth, db } from '../lib/firebase';
 import logoImg from '../assets/images/mboko_jobs_logo_1785221201633.jpg';
 
 export interface UserProfile {
@@ -51,58 +59,140 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [city, setCity] = useState('Douala');
   const [sector, setSector] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg('');
+
     if (!email || !password) {
       setErrorMsg('Veuillez remplir l\'adresse email et le mot de passe.');
       return;
     }
 
-    const userData: UserProfile = {
-      id: `usr-${Date.now()}`,
-      name: name.trim() || (role === 'candidat' ? 'Candidat Mboko' : 'PME Partenaire'),
-      email,
-      role,
-      phone,
-      city,
-      specialtyOrSector: sector || (role === 'candidat' ? 'Gestion & RH' : 'Services & Commerce'),
-      avatarUrl: role === 'candidat' 
-        ? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'
-        : 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=150&auto=format&fit=crop&q=80'
-    };
+    setIsSubmitting(true);
 
-    localStorage.setItem('mboko_jobs_user', JSON.stringify(userData));
-    onLoginSuccess(userData);
-    onClose();
+    try {
+      if (isSignUp) {
+        // 1. Create Firebase Auth user
+        const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        const firebaseUser = userCredential.user;
+
+        const displayName = name.trim() || (role === 'candidat' ? 'Candidat Mboko' : 'PME Partenaire');
+        await updateProfile(firebaseUser, { displayName });
+
+        const userData: UserProfile = {
+          id: firebaseUser.uid,
+          name: displayName,
+          email: firebaseUser.email || email.trim(),
+          role,
+          phone: phone.trim(),
+          city,
+          specialtyOrSector: sector.trim() || (role === 'candidat' ? 'Gestion & RH' : 'Services & Commerce'),
+          avatarUrl: role === 'candidat' 
+            ? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'
+            : 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=150&auto=format&fit=crop&q=80'
+        };
+
+        // 2. Save User Document to Firestore Database
+        await setDoc(doc(db, 'users', firebaseUser.uid), userData);
+
+        localStorage.setItem('mboko_jobs_user', JSON.stringify(userData));
+        onLoginSuccess(userData);
+        onClose();
+      } else {
+        // 1. Sign In via Firebase Auth
+        const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
+        const firebaseUser = userCredential.user;
+
+        // 2. Fetch User Profile from Firestore
+        const userDocRef = doc(db, 'users', firebaseUser.uid);
+        const userSnap = await getDoc(userDocRef);
+
+        let userData: UserProfile;
+
+        if (userSnap.exists()) {
+          userData = userSnap.data() as UserProfile;
+        } else {
+          userData = {
+            id: firebaseUser.uid,
+            name: firebaseUser.displayName || 'Utilisateur Mboko',
+            email: firebaseUser.email || email.trim(),
+            role,
+            phone,
+            city,
+            avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'
+          };
+          await setDoc(userDocRef, userData, { merge: true });
+        }
+
+        localStorage.setItem('mboko_jobs_user', JSON.stringify(userData));
+        onLoginSuccess(userData);
+        onClose();
+      }
+    } catch (err: any) {
+      console.error('Firebase Auth error:', err);
+      if (err.code === 'auth/email-already-in-use') {
+        setErrorMsg('Cet email est déjà utilisé. Veuillez vous connecter.');
+      } else if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
+        setErrorMsg('Email ou mot de passe incorrect.');
+      } else if (err.code === 'auth/weak-password') {
+        setErrorMsg('Le mot de passe doit contenir au moins 6 caractères.');
+      } else if (err.code === 'auth/invalid-email') {
+        setErrorMsg('Adresse email invalide.');
+      } else {
+        setErrorMsg(err.message || 'Une erreur est survenue lors de la connexion.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleDemoLogin = (demoRole: 'candidat' | 'entreprise') => {
-    const demoUser: UserProfile = demoRole === 'candidat' ? {
-      id: 'demo-cand-1',
-      name: 'Ekani Samuel',
-      email: 'samuel.ekani@gmail.com',
-      role: 'candidat',
-      phone: '+237 699 00 11 22',
-      city: 'Yaoundé',
-      specialtyOrSector: 'Informatique & Télécoms',
-      avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80'
-    } : {
-      id: 'demo-ent-1',
-      name: 'Kumba Tech Solutions',
-      email: 'recrutement@kumbatech.cm',
-      role: 'entreprise',
-      phone: '+237 677 33 44 55',
-      city: 'Douala',
-      specialtyOrSector: 'Technologies & Ingénierie',
-      avatarUrl: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=150&auto=format&fit=crop&q=80'
-    };
+  const handleGoogleSignIn = async () => {
+    setErrorMsg('');
+    setIsSubmitting(true);
+    try {
+      const provider = new GoogleAuthProvider();
+      const userCredential = await signInWithPopup(auth, provider);
+      const firebaseUser = userCredential.user;
 
-    localStorage.setItem('mboko_jobs_user', JSON.stringify(demoUser));
-    onLoginSuccess(demoUser);
-    onClose();
+      const userDocRef = doc(db, 'users', firebaseUser.uid);
+      const userSnap = await getDoc(userDocRef);
+
+      let userData: UserProfile;
+
+      if (userSnap.exists()) {
+        userData = userSnap.data() as UserProfile;
+      } else {
+        userData = {
+          id: firebaseUser.uid,
+          name: firebaseUser.displayName || 'Utilisateur Mboko',
+          email: firebaseUser.email || '',
+          role: role,
+          phone: firebaseUser.phoneNumber || '+237 600000000',
+          city: city || 'Douala',
+          avatarUrl: firebaseUser.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'
+        };
+        await setDoc(userDocRef, userData, { merge: true });
+      }
+
+      localStorage.setItem('mboko_jobs_user', JSON.stringify(userData));
+      onLoginSuccess(userData);
+      onClose();
+    } catch (err: any) {
+      console.error('Google Sign-In Error:', err);
+      if (err.code === 'auth/popup-closed-by-user') {
+        setErrorMsg('La fenêtre de connexion Google a été fermée.');
+      } else if (err.code === 'auth/popup-blocked') {
+        setErrorMsg('Pop-up bloqué par le navigateur. Veuillez autoriser les pop-ups.');
+      } else {
+        setErrorMsg(err.message || 'Erreur lors de la connexion Google.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -124,11 +214,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           {/* Modal Header */}
           <div className="text-center space-y-2 pr-6">
-            <div className="w-12 h-12 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-br from-emerald-500 to-orange-500 shadow-md mx-auto mb-2">
-              <img src={logoImg} alt="Mboko Jobs" className="w-full h-full object-cover rounded-[14px]" />
-            </div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 text-[11px] font-extrabold border border-emerald-200">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Espace Sécurisé Mboko Jobs
+            <div className="w-14 h-14 rounded-full overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-600 via-emerald-400 to-emerald-800 shadow-md shadow-emerald-500/30 mx-auto mb-2">
+              <img src={logoImg} alt="Mboko Jobs" className="w-full h-full object-cover rounded-full" />
             </div>
             <h2 className="text-2xl font-black text-slate-900">
               {isSignUp ? 'Créer un Compte' : 'Connexion à votre Espace'}
@@ -291,36 +378,62 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
             <button
               type="submit"
-              className="w-full py-3 px-4 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-extrabold rounded-xl text-xs shadow-lg shadow-orange-500/25 transition flex items-center justify-center gap-2 cursor-pointer mt-2"
+              disabled={isSubmitting}
+              className="w-full py-3 px-4 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-extrabold rounded-xl text-xs shadow-lg shadow-orange-500/25 transition flex items-center justify-center gap-2 cursor-pointer mt-2 disabled:opacity-60"
             >
-              <span>{isSignUp ? 'Finaliser l\'Inscription' : 'Se Connecter'}</span>
-              <ArrowRight className="w-4 h-4" />
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Vérification...</span>
+                </>
+              ) : (
+                <>
+                  <span>{isSignUp ? 'Finaliser l\'Inscription' : 'Se Connecter'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+
+            {/* Divider */}
+            <div className="relative my-3">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-slate-200"></div>
+              </div>
+              <div className="relative flex justify-center text-[10px] uppercase">
+                <span className="bg-white px-3 text-slate-400 font-extrabold tracking-wider">
+                  Ou connexion rapide
+                </span>
+              </div>
+            </div>
+
+            {/* Google Sign In Button */}
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              disabled={isSubmitting}
+              className="w-full py-2.5 px-4 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 font-extrabold rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-2.5 cursor-pointer hover:border-slate-400 disabled:opacity-60"
+            >
+              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                <path
+                  fill="#4285F4"
+                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                />
+              </svg>
+              <span>Continuer avec Google</span>
             </button>
           </form>
-
-          {/* Quick Demo Connections */}
-          <div className="pt-4 border-t border-slate-100 space-y-2">
-            <p className="text-[11px] text-center font-bold text-slate-500 uppercase tracking-wider">
-              Accès Démo Rapide
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleDemoLogin('candidat')}
-                className="py-2 px-3 bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-200 rounded-xl text-[11px] font-extrabold transition cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-orange-500" /> Démo Candidat
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleDemoLogin('entreprise')}
-                className="py-2 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-[11px] font-extrabold transition cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Démo Recruteur
-              </button>
-            </div>
-          </div>
 
           {/* Toggle between Login and Signup */}
           <div className="text-center pt-2">

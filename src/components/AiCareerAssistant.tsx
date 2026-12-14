@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, Send, Bot, CheckCircle, RefreshCw } from 'lucide-react';
+import { Briefcase, Send, UserCheck, CheckCircle, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
 
 export const AiCareerAssistant: React.FC = () => {
@@ -32,15 +32,16 @@ export const AiCareerAssistant: React.FC = () => {
         })
       });
 
-      const data = await res.json();
-      if (data.success) {
+      const data = await res.json().catch(() => null);
+
+      if (res.ok && data?.success && data.advice) {
         setResponseAdvice(data.advice);
       } else {
-        setResponseAdvice("Désolé, une erreur s'est produite lors de la génération des conseils IA.");
+        setResponseAdvice(data?.message || 'Service momentanément indisponible. Veuillez réessayer dans quelques instants ou contacter nos conseillers RH.');
       }
     } catch (err) {
       console.error(err);
-      setResponseAdvice("💡 **Conseil Mboko Jobs** : Mettez en avant vos compétences chiffrées, préparez votre CV au format PDF et déposez-le dans notre section **Admission**.");
+      setResponseAdvice('Erreur de connexion au serveur. Veuillez vérifier votre connexion et réessayer.');
     } finally {
       setLoading(false);
     }
@@ -63,18 +64,18 @@ export const AiCareerAssistant: React.FC = () => {
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-orange-500 to-emerald-600 p-0.5 shadow-md shadow-orange-500/20">
             <div className="w-full h-full bg-white rounded-[14px] flex items-center justify-center">
-              <Bot className="w-6 h-6 text-emerald-600" />
+              <UserCheck className="w-6 h-6 text-emerald-600" />
             </div>
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="text-xl font-bold text-slate-900">Assistant IA Mboko Carrière</h3>
-              <span className="bg-orange-100 text-orange-600 text-xs font-bold px-2.5 py-0.5 rounded-full border border-orange-200 flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-orange-500" /> Gemini 2.5
+              <h3 className="text-xl font-bold text-slate-900">Conseiller RH Mboko Carrière</h3>
+              <span className="bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
+                <Briefcase className="w-3 h-3 text-emerald-600" /> Expert Carrière Cameroun
               </span>
             </div>
             <p className="text-xs text-slate-600 font-medium">
-              Posez vos questions RH, demandez une accroche de CV ou des conseils d'entretien sur-mesure pour le marché africain.
+              Posez vos questions professionnelles, demandez une accroche de CV ou des conseils d'entretien pour le marché de l'emploi camerounais.
             </p>
           </div>
         </div>
@@ -135,12 +136,12 @@ export const AiCareerAssistant: React.FC = () => {
           {loading ? (
             <>
               <RefreshCw className="w-4 h-4 animate-spin text-white" />
-              <span>Analyse et formulation des conseils en cours...</span>
+              <span>Formulation des conseils en cours...</span>
             </>
           ) : (
             <>
-              <Sparkles className="w-4 h-4" />
-              <span>Générer mes conseils personnalisés</span>
+              <Send className="w-4 h-4" />
+              <span>Recevoir mes conseils personnalisés</span>
             </>
           )}
         </button>
@@ -152,7 +153,7 @@ export const AiCareerAssistant: React.FC = () => {
           <div className="flex items-center justify-between mb-3 border-b border-slate-100 pb-2">
             <div className="flex items-center gap-2 text-xs font-bold text-emerald-700">
               <CheckCircle className="w-4 h-4 text-emerald-600" />
-              <span>Recommandation de l'Expert IA Mboko Jobs</span>
+              <span>Recommandation de l'Expert RH Mboko Jobs</span>
             </div>
             <button
               onClick={() => setResponseAdvice(null)}

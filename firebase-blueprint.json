@@ -1,0 +1,163 @@
+{
+  "entities": {
+    "users": {
+      "title": "User Profiles",
+      "description": "Candidat and Entreprise user profiles",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": { "type": "string" },
+        "city": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name"]
+    },
+    "applications": {
+      "title": "Job Applications",
+      "description": "Submitted candidate applications",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "cityCountry": { "type": "string" },
+        "domain": { "type": "string" },
+        "educationLevel": { "type": "string" },
+        "experienceLevel": { "type": "string" },
+        "contractType": { "type": "string" },
+        "message": { "type": "string" },
+        "cvFileName": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "email", "phone"]
+    },
+    "employer_requests": {
+      "title": "Employer Hiring Requests",
+      "description": "Submitted recruitment and talent requests from Cameroonian companies",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string" },
+        "contactPerson": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "city": { "type": "string" },
+        "profileNeeded": { "type": "string" },
+        "contractType": { "type": "string" },
+        "quantity": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyName", "contactPerson", "phone", "email"]
+    },
+    "contact_messages": {
+      "title": "Contact Messages",
+      "description": "Inquiries, partnership proposals and messages sent via contact form",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "city": { "type": "string" },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "email", "message"]
+    },
+    "event_registrations": {
+      "title": "Event Registrations",
+      "description": "Registrations for job datings, HR forums and seminars",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "eventTitle": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "city": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "fullName", "phone"]
+    },
+    "event_proposals": {
+      "title": "Event Proposals",
+      "description": "Events and recruitment forum proposals by partner companies",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string" },
+        "contactPerson": { "type": "string" },
+        "phoneWhatsApp": { "type": "string" },
+        "email": { "type": "string" },
+        "eventTitle": { "type": "string" },
+        "category": { "type": "string" },
+        "city": { "type": "string" },
+        "expectedDate": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyName", "contactPerson", "phoneWhatsApp"]
+    },
+    "companyMiniSites": {
+      "title": "Company Mini Sites",
+      "description": "Verified PME mini sites and recruiting pages",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "companyName": { "type": "string" },
+        "slug": { "type": "string" },
+        "domain": { "type": "string" },
+        "city": { "type": "string" },
+        "location": { "type": "string" },
+        "description": { "type": "string" },
+        "phone": { "type": "string" },
+        "whatsApp": { "type": "string" },
+        "email": { "type": "string" },
+        "logoUrl": { "type": "string" },
+        "photos": { "type": "string" },
+        "isVerified": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyName", "slug", "phone", "email"]
+    },
+    "opportunities": {
+      "title": "Annonces & Concours",
+      "description": "Job offers, internships, concours and scholarships",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "organization": { "type": "string" },
+        "type": { "type": "string" },
+        "location": { "type": "string" },
+        "deadline": { "type": "string" },
+        "contractType": { "type": "string" },
+        "salaryOrStipend": { "type": "string" },
+        "degreeRequired": { "type": "string" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "type", "location"]
+    },
+    "annonces_et_evenements": {
+      "title": "Annonces et Événements Direct",
+      "description": "Real-time announcements and events for job seekers and companies",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "organization": { "type": "string" },
+        "type": { "type": "string" },
+        "location": { "type": "string" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "type"]
+    }
+  }
+}

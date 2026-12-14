@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Article } from '../types';
+import { safeFetchJson } from '../lib/api';
 
 interface ConseilsProps {
   onSelectArticle: (slug: string) => void;
@@ -22,12 +23,9 @@ export const Conseils: React.FC<ConseilsProps> = ({ onSelectArticle, setActiveTa
   const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {
-    fetch('/api/conseils')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success) setArticles(data.articles);
-      })
-      .catch(console.error);
+    safeFetchJson('/api/conseils').then(data => {
+      if (data?.success && Array.isArray(data.articles)) setArticles(data.articles);
+    });
   }, []);
 
   const filteredArticles = articles.filter(a => 

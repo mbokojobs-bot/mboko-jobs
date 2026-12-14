@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { CompanyMiniSite } from '../types';
+import { safeFetchJson } from '../lib/api';
+import { useSEO } from '../hooks/useSEO';
 
 interface MiniSiteDetailProps {
   slug: string;
@@ -20,13 +22,18 @@ export const MiniSiteDetail: React.FC<MiniSiteDetailProps> = ({ slug, onBack, se
   const [site, setSite] = useState<CompanyMiniSite | null>(null);
   const [loading, setLoading] = useState(true);
 
+  useSEO(`mini-site-${slug}`, site ? {
+    title: `${site.companyName} | Mini-Site Vitrine & Recrutement Mboko Jobs`,
+    description: site.description || `Découvrez ${site.companyName}, entreprise certifiée basée à ${site.location} au Cameroun.`,
+    ogImage: site.bannerUrl || site.logoUrl,
+    canonicalUrl: window.location.href
+  } : undefined);
+
   useEffect(() => {
-    fetch(`/api/visibilite/${slug}`)
-      .then(res => res.json())
+    safeFetchJson(`/api/visibilite/${slug}`)
       .then(data => {
-        if (data.success) setSite(data.miniSite);
+        if (data?.success) setSite(data.miniSite);
       })
-      .catch(console.error)
       .finally(() => setLoading(false));
   }, [slug]);
 

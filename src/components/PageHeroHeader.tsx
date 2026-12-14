@@ -1,8 +1,8 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight, ChevronDown } from 'lucide-react';
+import { ArrowRight, ChevronDown, User, CheckCircle2 } from 'lucide-react';
 import { ThreeDHeroBackground } from './ThreeDHeroBackground';
-import logoImg from '../assets/images/mboko_jobs_logo_1785221201633.jpg';
+import { useAuth } from '../context/AuthContext';
 
 interface PageHeroHeaderProps {
   badge?: string;
@@ -23,6 +23,8 @@ export const PageHeroHeader: React.FC<PageHeroHeaderProps> = ({
   primaryActionText,
   onPrimaryAction,
 }) => {
+  const { currentUser } = useAuth();
+
   const handleScrollDown = () => {
     window.scrollBy({ top: window.innerHeight * 0.65, behavior: 'smooth' });
   };
@@ -49,30 +51,32 @@ export const PageHeroHeader: React.FC<PageHeroHeaderProps> = ({
         <div className="absolute -top-24 -left-24 w-80 h-80 bg-orange-500/15 rounded-full blur-3xl z-10 pointer-events-none" />
       </div>
 
-      {/* Top Header Row with Real PNG Logo */}
-      <div className="relative z-20 px-6 sm:px-10 pt-8 flex items-center justify-between">
-        <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-slate-900/80 backdrop-blur-xl border border-emerald-500/30 text-white text-xs font-bold shadow-lg">
-          <img 
-            src={logoImg} 
-            alt="Mboko Jobs Logo" 
-            className="w-5 h-5 rounded-full object-cover border border-emerald-400/50" 
-          />
-          <span className="text-emerald-400 font-black">Mboko Jobs</span>
-          <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider hidden sm:inline">| Emploi & RH Cameroun</span>
-        </div>
-
-        {badge && (
-          <div className="hidden sm:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-xl border border-white/20 text-emerald-300 text-xs font-black shadow-md">
+      {/* Top Header Row (User Status or Section Badge) */}
+      <div className="relative z-20 px-6 sm:px-10 pt-8 flex items-center justify-between flex-wrap gap-3">
+        {badge ? (
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-950/70 backdrop-blur-xl border border-emerald-500/40 text-emerald-300 text-xs font-black shadow-md">
             <span>{badge}</span>
           </div>
+        ) : <div />}
+
+        {currentUser && (
+          <motion.div 
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/20 backdrop-blur-xl border border-emerald-400/40 text-emerald-300 text-xs font-black shadow-md"
+          >
+            <User className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Connecté : {currentUser.name} ({currentUser.role === 'candidat' ? 'Candidat' : 'Entreprise'})</span>
+          </motion.div>
         )}
       </div>
 
       {/* Hero Content Section */}
       <div className="relative z-20 px-6 sm:px-12 lg:px-16 py-10 sm:py-16 max-w-4xl my-auto space-y-6">
-        {badge && (
-          <div className="sm:hidden inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-xl border border-white/20 text-emerald-300 text-xs font-black shadow-md">
-            <span>{badge}</span>
+        {currentUser && (
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold backdrop-blur-md">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Compte Vérifié • {currentUser.city || 'Cameroun'}</span>
           </div>
         )}
 
@@ -93,7 +97,7 @@ export const PageHeroHeader: React.FC<PageHeroHeaderProps> = ({
           <div className="pt-2">
             <button
               onClick={onPrimaryAction}
-              className="px-7 py-4 rounded-2xl bg-gradient-to-r from-orange-500 via-orange-600 to-amber-600 hover:from-orange-600 hover:to-orange-700 text-white font-extrabold text-sm shadow-2xl shadow-orange-500/35 transition transform hover:-translate-y-1 active:translate-y-0 flex items-center gap-2.5 cursor-pointer"
+              className="px-7 py-4 rounded-2xl bg-gradient-to-r from-orange-500 via-orange-600 to-amber-600 hover:from-orange-600 hover:to-orange-700 text-white font-extrabold text-sm shadow-2xl shadow-orange-500/35 transition transform hover:-translate-y-1 active:translate-y-0 flex items-center gap-2.5 cursor-pointer min-h-[48px]"
             >
               <span>{primaryActionText}</span>
               <ArrowRight className="w-4 h-4" />
@@ -115,7 +119,7 @@ export const PageHeroHeader: React.FC<PageHeroHeaderProps> = ({
         </button>
 
         <div className="text-[11px] font-bold text-slate-400 hidden sm:block">
-          Portail Vérifié • Cameroun 2026
+          Portail Vérifié • Cameroun
         </div>
       </div>
     </motion.div>

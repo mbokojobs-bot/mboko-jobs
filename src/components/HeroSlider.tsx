@@ -9,13 +9,8 @@ import {
   ArrowRight, 
   ShieldCheck,
   ChevronDown,
-  Sparkles,
-  Zap,
-  Globe,
-  Briefcase
 } from 'lucide-react';
 import { ThreeDHeroBackground } from './ThreeDHeroBackground';
-import logoImg from '../assets/images/mboko_jobs_logo_1785221201633.jpg';
 
 export interface SlideData {
   id: string;
@@ -49,10 +44,10 @@ const slides: SlideData[] = [
     id: 'slide-2',
     badge: 'Arrêtés Officiels MINFOPRA & Concours Publics',
     title: 'Postulez aux concours administratifs et',
-    highlightText: "recrutements d'État 2026",
+    highlightText: "recrutements officiels de l'État",
     subtitle: 'Accédez en direct aux arrêtés officiels des concours administratifs, ENAM, Police, Santé et Enseignement avec dossiers de candidature guidés.',
     image: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=1600&auto=format&fit=crop&q=80',
-    primaryActionText: 'Voir les Concours 2026',
+    primaryActionText: 'Consulter les Concours',
     primaryActionTab: 'annonces-concours',
     secondaryActionText: 'Conseils Carrière',
     secondaryActionTab: 'conseils',
@@ -133,29 +128,8 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ setActiveTab }) => {
         <div className="absolute top-1/2 right-0 w-[500px] h-[500px] bg-emerald-500/10 rounded-full blur-3xl z-10 pointer-events-none" />
       </div>
 
-      {/* Top Bar inside Fullscreen Hero */}
-      <div className="relative z-20 px-6 sm:px-10 pt-8 flex items-center justify-between">
-        {/* Real PNG Brand Badge */}
-        <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-slate-900/80 backdrop-blur-xl border border-emerald-500/30 text-white text-xs font-bold shadow-lg">
-          <img 
-            src={logoImg} 
-            alt="Mboko Jobs Logo" 
-            className="w-5 h-5 rounded-full object-cover border border-emerald-400/50" 
-          />
-          <span className="text-emerald-400 font-black">Mboko Jobs</span>
-          <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider hidden sm:inline">| Plateforme RH Cameroun</span>
-        </div>
-
-        {/* Live Status indicator */}
-        <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 text-[11px] font-extrabold shadow-sm">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span className="hidden sm:inline">Portail Mis à jour 2026</span>
-          <span className="sm:hidden">2026</span>
-        </div>
-      </div>
-
       {/* Content Area - Fullscreen Centered Experience */}
-      <div className="relative z-20 px-6 sm:px-12 lg:px-16 py-12 lg:py-20 max-w-5xl my-auto">
+      <div className="relative z-20 px-6 sm:px-12 lg:px-16 pt-16 pb-12 lg:py-20 max-w-5xl my-auto">
         <AnimatePresence mode="wait">
           <motion.div
             key={currentSlide.id}
@@ -165,10 +139,10 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ setActiveTab }) => {
             transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
             className="space-y-6 lg:space-y-8"
           >
-            {/* Real Logo Tag + Badge */}
-            <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-white/10 backdrop-blur-xl border border-white/20 text-white text-xs font-black shadow-xl">
-              <img src={logoImg} alt="Logo" className="w-4 h-4 rounded-full object-cover" />
-              <span className="text-amber-300">{currentSlide.badge}</span>
+            {/* Category Badge */}
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 text-xs font-bold shadow-md">
+              <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              <span>{currentSlide.badge}</span>
             </div>
 
             {/* Headline with Glowing Gradient */}

@@ -33,19 +33,24 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
           {/* Col 1: Brand & Baseline */}
           <div>
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl overflow-hidden p-0.5 bg-gradient-to-br from-emerald-500 to-orange-500 shadow-md shadow-orange-500/20">
+              <div className="w-11 h-11 rounded-full overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-600 via-emerald-400 to-emerald-800 shadow-md shadow-emerald-500/25">
                 <img 
                   src={logoImg} 
                   alt="Mboko Jobs Logo" 
-                  className="w-full h-full object-cover rounded-[10px]" 
+                  className="w-full h-full object-cover rounded-full" 
                 />
               </div>
-              <span className="text-xl font-black text-slate-900">
-                MBOKO <span className="text-orange-500">JOBS</span>
-              </span>
+              <div>
+                <span className="text-xl font-black text-slate-900">
+                  MBOKO <span className="text-emerald-600">JOBS</span>
+                </span>
+                <p className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider">
+                  Emploi & Recrutement au Cameroun
+                </p>
+              </div>
             </div>
             <p className="text-slate-600 text-xs leading-relaxed mb-6 font-medium">
-              Votre passerelle de référence vers l'emploi et le recrutement au Cameroun et dans la diaspora africaine. Accompagnement RH, visibilité PME et opportunités vérifiées.
+              La plateforme de référence pour l'emploi et le recrutement au Cameroun. Accompagnement RH, visibilité PME et opportunités professionnelles vérifiées.
             </p>
             <div className="flex items-center gap-3">
               <a 
@@ -189,7 +194,7 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
         <div className="pt-8 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
           <div className="flex items-center gap-2 font-medium">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>© 2026 Mboko Jobs. Tous droits réservés. Plateforme RH sécurisée.</span>
+            <span>© {new Date().getFullYear()} Mboko Jobs. Tous droits réservés. Plateforme RH sécurisée.</span>
           </div>
           <div className="flex items-center gap-4 text-[11px] font-semibold">
             <button onClick={() => handleNav('a-propos')} className="hover:text-orange-600">Ambition RH</button>

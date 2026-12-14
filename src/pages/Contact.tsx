@@ -11,9 +11,12 @@ import {
   Send, 
   CheckCircle2, 
   ExternalLink,
-  ShieldCheck
+  AlertCircle
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { sendContactMessageEmail } from '../services/emailConfig';
+import { collection, addDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 
 export const Contact: React.FC = () => {
   const [formData, setFormData] = useState({
@@ -24,11 +27,51 @@ export const Contact: React.FC = () => {
     message: ''
   });
 
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
+    setSubmitting(true);
+    setErrorMessage(null);
+    try {
+      // 1. Dispatch via server API (Supabase + Resend email)
+      const result = await sendContactMessageEmail({
+        name: formData.name,
+        email: formData.email,
+        phone: formData.phone,
+        subject: formData.subject,
+        message: formData.message
+      });
+
+      if (!result.success) {
+        setErrorMessage(result.message || 'Impossible d\'envoyer le message pour le moment.');
+        return;
+      }
+
+      // 2. Persist to real Firestore database
+      try {
+        await addDoc(collection(db, 'contact_messages'), {
+          name: formData.name,
+          email: formData.email,
+          phone: formData.phone,
+          subject: formData.subject,
+          message: formData.message,
+          createdAt: new Date().toISOString(),
+          status: 'Nouveau'
+        });
+      } catch (dbErr) {
+        console.warn('Sauvegarde Firestore message contact avec avertissement:', dbErr);
+      }
+
+      setSubmitted(true);
+    } catch (err) {
+      console.error('Contact submit error:', err);
+      setErrorMessage('Erreur réseau lors de l\'envoi du message. Veuillez réessayer.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const cleanPhone = '12896301143';
@@ -188,6 +231,12 @@ export const Contact: React.FC = () => {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
+              {errorMessage && (
+                <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs font-medium flex items-center gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                  <span>{errorMessage}</span>
+                </div>
+              )}
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">Votre Nom *</label>
                 <input
@@ -253,10 +302,20 @@ export const Contact: React.FC = () => {
               <div className="pt-2 flex justify-end">
                 <button
                   type="submit"
-                  className="px-6 py-3 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-extrabold rounded-xl text-xs shadow-md shadow-orange-500/20 transition flex items-center gap-2 cursor-pointer"
+                  disabled={submitting}
+                  className="px-6 py-3 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-extrabold rounded-xl text-xs shadow-md shadow-orange-500/20 transition flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
-                  <Send className="w-4 h-4" />
-                  <span>Envoyer le Message</span>
+                  {submitting ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>Envoi en cours...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4" />
+                      <span>Envoyer le Message</span>
+                    </>
+                  )}
                 </button>
               </div>
             </form>

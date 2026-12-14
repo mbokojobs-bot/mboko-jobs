@@ -24,7 +24,7 @@ export const initialMiniSites: CompanyMiniSite[] = [
     email: 'contact@kumbatech.cm',
     location: 'Bastos, Yaoundé - Cameroun',
     isVerified: true,
-    createdAt: '2026-02-10',
+    createdAt: '2025-02-10',
     openPositions: [
       {
         title: 'Développeur Fullstack React/Node.js',
@@ -53,7 +53,7 @@ export const initialMiniSites: CompanyMiniSite[] = [
     email: 'rh@sanagalogistics.cm',
     location: 'Zone Portuaire, Douala - Cameroun',
     isVerified: true,
-    createdAt: '2026-03-15',
+    createdAt: '2025-03-15',
     openPositions: [
       {
         title: 'Responsable de Parcs Automobile',
@@ -77,7 +77,7 @@ export const initialMiniSites: CompanyMiniSite[] = [
     email: 'recrutement@bamiagro.com',
     location: 'Bafoussam / Dschang - Cameroun',
     isVerified: true,
-    createdAt: '2026-04-01',
+    createdAt: '2025-04-01',
     openPositions: [
       {
         title: 'Agents Commerciaux de Terrain',
@@ -91,8 +91,8 @@ export const initialMiniSites: CompanyMiniSite[] = [
 export const initialEvents: RecruitmentEvent[] = [
   {
     id: 'evt-1',
-    title: 'Forum Job & Speed Recruiting Yaoundé 2026',
-    date: '15 Août 2026',
+    title: 'Forum Job & Speed Recruiting Yaoundé',
+    date: '15 Août',
     time: '09h00 - 17h00',
     location: 'Palais des Sports, Yaoundé',
     format: 'Présentiel',
@@ -106,7 +106,7 @@ export const initialEvents: RecruitmentEvent[] = [
   {
     id: 'evt-2',
     title: 'Webinaire : Réussir son Entretien de Recrutement à l\'International',
-    date: '28 Août 2026',
+    date: '28 Août',
     time: '18h30 - 20h00 (Heure de Yaoundé)',
     location: 'En ligne via Zoom & YouTube Live',
     format: 'En ligne',
@@ -120,7 +120,7 @@ export const initialEvents: RecruitmentEvent[] = [
   {
     id: 'evt-3',
     title: 'Journée Recrutement Spéciale Stagiaires & Jeunes Diplômés Douala',
-    date: '10 Septembre 2026',
+    date: '10 Septembre',
     time: '10h00 - 16h00',
     location: 'Hôtel Akwa Palace, Douala',
     format: 'Présentiel',
@@ -299,11 +299,11 @@ export const initialServices: JobService[] = [
 export const initialArticles: Article[] = [
   {
     id: 'art-1',
-    slug: 'comment-faire-un-bon-cv-au-cameroun-en-2026',
-    title: 'Comment faire un bon CV adapté aux entreprises au Cameroun en 2026',
+    slug: 'comment-faire-un-bon-cv-au-cameroun',
+    title: 'Comment faire un bon CV adapté aux entreprises au Cameroun',
     category: 'Conseils CV',
     readTime: '4 min de lecture',
-    publishedAt: '2026-07-20',
+    publishedAt: '20 Juillet',
     summary: 'Découvrez les règles d\'or indispensables pour structurer votre CV, capter l\'attention des recruteurs en moins de 10 secondes et éviter les erreurs éliminatoires.',
     content: `
       <h2>Le CV moderne au Cameroun : ce que recherchent VRAIMENT les recruteurs</h2>
@@ -331,7 +331,7 @@ export const initialArticles: Article[] = [
     title: 'Les 5 erreurs fatales à éviter lors d\'un entretien d\'embauche',
     category: 'Entretien',
     readTime: '5 min de lecture',
-    publishedAt: '2026-07-15',
+    publishedAt: '15 Juillet',
     summary: 'De la ponctualité à la maîtrise du pitch professionnel, voici les pièges les plus fréquents qui font rater un emploi et comment les surmonter.',
     content: `
       <h2>Pourquoi de bons candidats échouent-ils en entretien ?</h2>
@@ -358,7 +358,7 @@ export const initialArticles: Article[] = [
     title: 'Guide complet pour trouver un stage académique ou professionnel au Cameroun',
     category: 'Stages & Jeunes',
     readTime: '6 min de lecture',
-    publishedAt: '2026-07-02',
+    publishedAt: '2 Juillet',
     summary: 'Méthode pas à pas pour les étudiants en BTS, Licence et Master afin d\'obtenir une convention et transformer son stage en premier emploi.',
     content: `
       <h2>Le stage : la meilleure passerelle vers votre premier emploi</h2>

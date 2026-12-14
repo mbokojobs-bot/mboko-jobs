@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageHeroHeader } from '../components/PageHeroHeader';
 import { 
   FileCheck, 
@@ -8,16 +8,24 @@ import {
   AlertCircle, 
   Send, 
   FileText, 
-  Sparkles,
-  ShieldCheck
+  ShieldCheck,
+  Lock,
+  LogIn,
+  User
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { collection, addDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { sendAdmissionApplicationEmail } from '../services/emailConfig';
+import { useAuth } from '../context/AuthContext';
 
 export const Admission: React.FC = () => {
+  const { currentUser, openAuth } = useAuth();
+
   const [formData, setFormData] = useState({
-    fullName: '',
-    phone: '',
-    email: '',
+    fullName: currentUser?.name || '',
+    phone: currentUser?.phone || '',
+    email: currentUser?.email || '',
     cityCountry: 'Yaoundé, Cameroun',
     domain: '',
     educationLevel: 'Licence / Master',
@@ -25,6 +33,17 @@ export const Admission: React.FC = () => {
     contractType: 'CDI' as 'CDI' | 'CDD' | 'Stage' | 'Freelance' | 'Autre',
     message: ''
   });
+
+  useEffect(() => {
+    if (currentUser) {
+      setFormData(prev => ({
+        ...prev,
+        fullName: prev.fullName || currentUser.name || '',
+        email: prev.email || currentUser.email || '',
+        phone: prev.phone || currentUser.phone || ''
+      }));
+    }
+  }, [currentUser]);
 
   const [cvFile, setCvFile] = useState<File | null>(null);
   const [coverLetterFile, setCoverLetterFile] = useState<File | null>(null);
@@ -37,7 +56,21 @@ export const Admission: React.FC = () => {
   } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const handleFileInputClick = (e: React.MouseEvent<HTMLInputElement>) => {
+    if (!currentUser) {
+      e.preventDefault();
+      setErrorMessage('Inscription ou connexion obligatoire : Vous devez obligatoirement créer un compte ou vous connecter sur Mboko Jobs pour déposer votre CV.');
+      openAuth();
+    }
+  };
+
   const handleCvChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!currentUser) {
+      setErrorMessage('Inscription ou connexion obligatoire : Vous devez obligatoirement créer un compte ou vous connecter sur Mboko Jobs pour déposer votre CV.');
+      openAuth();
+      e.target.value = '';
+      return;
+    }
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
       if (file.type !== 'application/pdf' && !file.name.endsWith('.pdf')) {
@@ -50,6 +83,12 @@ export const Admission: React.FC = () => {
   };
 
   const handleLetterChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!currentUser) {
+      setErrorMessage('Inscription ou connexion obligatoire : Vous devez obligatoirement créer un compte ou vous connecter sur Mboko Jobs pour déposer votre CV.');
+      openAuth();
+      e.target.value = '';
+      return;
+    }
     if (e.target.files && e.target.files[0]) {
       setCoverLetterFile(e.target.files[0]);
     }
@@ -57,6 +96,13 @@ export const Admission: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!currentUser) {
+      setErrorMessage('Inscription ou connexion obligatoire : Vous devez obligatoirement créer un compte ou vous connecter sur Mboko Jobs pour déposer votre CV.');
+      openAuth();
+      return;
+    }
+
     if (!formData.fullName || !formData.phone || !formData.email || !formData.domain) {
       setErrorMessage('Veuillez remplir les champs obligatoires marqués d\'une étoile (*).');
       return;
@@ -85,20 +131,40 @@ export const Admission: React.FC = () => {
       if (cvFile) payload.append('cvFile', cvFile);
       if (coverLetterFile) payload.append('coverLetterFile', coverLetterFile);
 
-      const res = await fetch('/api/admission', {
-        method: 'POST',
-        body: payload
-      });
+      const apiResult = await sendAdmissionApplicationEmail(payload);
 
-      const data = await res.json();
-      if (data.success) {
+      if (apiResult.success) {
+        const whatsAppUrl =
+          apiResult.whatsAppUrl ||
+          `https://wa.me/12896301143?text=${encodeURIComponent(`Bonjour Mboko Jobs !\nJe dépose mon CV pour ${formData.domain}.\nNom: ${formData.fullName}\nTel: ${formData.phone}`)}`;
+
+        // Save to real Firestore cloud collection
+        try {
+          await addDoc(collection(db, 'applications'), {
+            fullName: formData.fullName,
+            phone: formData.phone,
+            email: formData.email,
+            cityCountry: formData.cityCountry,
+            domain: formData.domain,
+            educationLevel: formData.educationLevel,
+            experienceLevel: formData.experienceLevel,
+            contractType: formData.contractType,
+            message: formData.message,
+            cvFileName: cvFile ? cvFile.name : 'CV.pdf',
+            status: 'Reçu',
+            createdAt: new Date().toISOString()
+          });
+        } catch (fsErr) {
+          console.warn('Erreur synchronisation Firestore (candidature enregistrée côté serveur):', fsErr);
+        }
+
         setSuccessResult({
-          message: data.message,
-          whatsAppUrl: data.whatsAppUrl,
-          adminEmail: data.adminEmail
+          message: apiResult.message || 'Votre candidature a été déposée avec succès et transmise à l\'équipe Mboko Jobs !',
+          whatsAppUrl,
+          adminEmail: apiResult.adminEmail || 'mbokojobs@gmail.com'
         });
       } else {
-        setErrorMessage(data.message || 'Erreur lors de l\'envoi de votre dossier.');
+        setErrorMessage(apiResult.message || 'Erreur lors de l\'envoi de votre dossier.');
       }
     } catch (err) {
       console.error(err);
@@ -120,7 +186,7 @@ export const Admission: React.FC = () => {
       <PageHeroHeader
         badge="Espace Candidat & Admission CVthèque"
         title="Dépôt de CV &"
-        highlightText="Passerelle Directe PME"
+        highlightText="Accès Direct PME"
         description="Déposez votre CV en PDF. Votre profil sera enregistré dans la CVthèque Mboko Jobs et recommandé en priorité à nos entreprises et TPE/PME partenaires au Cameroun (Yaoundé, Douala, Bafoussam, Garoua)."
         image="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=1600&auto=format&fit=crop&q=80"
       />
@@ -142,14 +208,14 @@ export const Admission: React.FC = () => {
             <h2 className="text-2xl font-black text-slate-900">CV Déposé avec Succès !</h2>
             <p className="text-emerald-700 text-sm font-bold">{successResult.message}</p>
             <p className="text-xs text-slate-600 bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl font-medium">
-              ✉️ Un email de confirmation automatique via Nodemailer a été envoyé à votre adresse <span className="text-slate-900 font-mono font-bold">{formData.email}</span>.
+              Un email de confirmation automatique a été envoyé à votre adresse <span className="text-slate-900 font-mono font-bold">{formData.email}</span>.
             </p>
           </div>
 
           <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-2xl max-w-md mx-auto text-xs text-slate-700 space-y-3 text-left">
             <div className="font-bold text-slate-900 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-orange-500" />
-              Étape suivante Recommandée :
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+              Étape suivante recommandée :
             </div>
             <p className="font-medium">
               Pour accélérer la qualification de votre profil par notre consultant RH, envoyez un message direct sur notre WhatsApp officiel (+1 289 630 1143).
@@ -183,6 +249,44 @@ export const Admission: React.FC = () => {
         /* FORMULAR CANDIDAT */
         <form onSubmit={handleSubmit} className="bg-white/80 backdrop-blur-xl border border-emerald-500/20 hover:border-orange-400/40 rounded-3xl p-6 sm:p-10 space-y-8 shadow-xl shadow-slate-200/50 ring-1 ring-emerald-500/5 transition-all">
           
+          {/* USER AUTH VERIFICATION BANNER */}
+          {currentUser ? (
+            <div className="bg-emerald-50 border border-emerald-300/80 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-emerald-900 font-medium">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                <div>
+                  <span>Connecté(e) en tant que <strong className="text-emerald-950 font-bold">{currentUser.name}</strong></span>
+                  <span className="block text-[11px] text-emerald-700 font-mono">{currentUser.email}</span>
+                </div>
+              </div>
+              <span className="px-3 py-1 bg-emerald-200/80 text-emerald-800 rounded-lg text-[10px] font-black uppercase tracking-wider">
+                Compte Candidat Actif
+              </span>
+            </div>
+          ) : (
+            <div className="bg-amber-50/95 border-2 border-amber-400/80 rounded-2xl p-5 space-y-3 shadow-lg shadow-amber-500/5">
+              <div className="flex items-start gap-3">
+                <div className="p-2 bg-amber-500 text-white rounded-xl shrink-0 shadow-md">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-sm font-black text-amber-950">Inscription ou Connexion Obligatoire</h3>
+                  <p className="text-xs text-amber-900 leading-relaxed font-medium">
+                    Vous ne pouvez pas soumettre votre CV sans être au préalable inscrit ou connecté. Créez votre compte gratuitement en 1 minute pour déposer votre dossier et suivre vos candidatures.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={openAuth}
+                className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-extrabold text-xs rounded-xl shadow-md shadow-orange-500/20 transition flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>Se connecter / S'inscrire gratuitement</span>
+              </button>
+            </div>
+          )}
+
           {errorMessage && (
             <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-xs flex items-center gap-3 animate-in fade-in font-medium">
               <AlertCircle className="w-5 h-5 text-red-500 shrink-0" />
@@ -345,6 +449,7 @@ export const Admission: React.FC = () => {
                   type="file"
                   accept=".pdf,application/pdf"
                   required
+                  onClick={handleFileInputClick}
                   onChange={handleCvChange}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                 />
@@ -364,6 +469,7 @@ export const Admission: React.FC = () => {
                 <input
                   type="file"
                   accept=".pdf,.doc,.docx"
+                  onClick={handleFileInputClick}
                   onChange={handleLetterChange}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                 />

@@ -8,7 +8,6 @@ import {
   Zap, 
   Users, 
   ArrowRight, 
-  Sparkles, 
   Target, 
   Award, 
   ChevronRight,
@@ -28,6 +27,7 @@ import { HeroSlider } from '../components/HeroSlider';
 import { ThreeDTiltCard } from '../components/ThreeDTiltCard';
 import logoImg from '../assets/images/mboko_jobs_logo_1785221201633.jpg';
 import { CompanyMiniSite, RecruitmentEvent } from '../types';
+import { safeFetchJson } from '../lib/api';
 
 interface CounterProps {
   from?: number;
@@ -92,26 +92,17 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, onSelectMiniSite, onSe
   const [upcomingEvents, setUpcomingEvents] = useState<RecruitmentEvent[]>([]);
 
   useEffect(() => {
-    fetch('/api/stats')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success) setStats(data.stats);
-      })
-      .catch(console.error);
+    safeFetchJson('/api/stats').then(data => {
+      if (data?.success) setStats(data.stats);
+    });
 
-    fetch('/api/visibilite')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success) setFeaturedMiniSites(data.miniSites.slice(0, 3));
-      })
-      .catch(console.error);
+    safeFetchJson('/api/visibilite').then(data => {
+      if (data?.success && Array.isArray(data.miniSites)) setFeaturedMiniSites(data.miniSites.slice(0, 3));
+    });
 
-    fetch('/api/evenements')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success) setUpcomingEvents(data.events.slice(0, 2));
-      })
-      .catch(console.error);
+    safeFetchJson('/api/evenements').then(data => {
+      if (data?.success && Array.isArray(data.events)) setUpcomingEvents(data.events.slice(0, 2));
+    });
   }, []);
 
   const handleHomeSearch = (keywords: string, location: string) => {
@@ -152,82 +143,6 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, onSelectMiniSite, onSe
 
       {/* ANIMATED GROWTH STATISTICS SECTION */}
       <StatsSection />
-      <motion.section 
-        initial={{ opacity: 0, y: 30 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: "-50px" }}
-        transition={{ duration: 0.6 }}
-        className="bg-white/80 backdrop-blur-xl border border-emerald-500/20 rounded-3xl p-6 sm:p-10 shadow-xl shadow-slate-200/50 hover:border-orange-400/40 hover:shadow-orange-500/10 transition-all duration-300 ring-1 ring-emerald-500/10"
-      >
-        <div className="text-center max-w-2xl mx-auto mb-8 space-y-2">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold border border-emerald-200">
-            <TrendingUp className="w-4 h-4 text-emerald-600" />
-            <span>Croissance & Impact Mboko Jobs au Cameroun</span>
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-black text-slate-900">
-            Les Chiffres de Notre Réussite Communes
-          </h2>
-          <p className="text-slate-600 text-xs sm:text-sm font-medium">
-            Des chiffres en constante évolution pour connecter le vivier de talents camerounais aux opportunités réelles.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center divide-y md:divide-y-0 md:divide-x divide-slate-200/80">
-          
-          <div className="p-3 space-y-2">
-            <div className="w-10 h-10 mx-auto rounded-xl bg-orange-100 flex items-center justify-center text-orange-600 mb-2 shadow-xs">
-              <FileCheck className="w-5 h-5" />
-            </div>
-            <div className="text-3xl sm:text-4xl font-black text-orange-500">
-              <AnimatedCounter to={stats.cvsProcessed} suffix="+" duration={2.2} />
-            </div>
-            <div className="text-xs text-slate-600 font-extrabold uppercase tracking-wider">
-              CV Traités & Transmis
-            </div>
-            <p className="text-[11px] text-slate-400 font-medium hidden sm:block">Profils vérifiés et orientés</p>
-          </div>
-
-          <div className="p-3 pt-5 md:pt-3 space-y-2">
-            <div className="w-10 h-10 mx-auto rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 mb-2 shadow-xs">
-              <Building2 className="w-5 h-5" />
-            </div>
-            <div className="text-3xl sm:text-4xl font-black text-emerald-600">
-              <AnimatedCounter to={stats.partnerCompanies} suffix="+" duration={2} />
-            </div>
-            <div className="text-xs text-slate-600 font-extrabold uppercase tracking-wider">
-              Entreprises Partenaires
-            </div>
-            <p className="text-[11px] text-slate-400 font-medium hidden sm:block">TPE, PME & Grandes structures</p>
-          </div>
-
-          <div className="p-3 pt-5 md:pt-3 space-y-2">
-            <div className="w-10 h-10 mx-auto rounded-xl bg-orange-100 flex items-center justify-center text-orange-600 mb-2 shadow-xs">
-              <BarChart3 className="w-5 h-5" />
-            </div>
-            <div className="text-3xl sm:text-4xl font-black text-orange-500">
-              <AnimatedCounter to={stats.successfulMatches} suffix="+" duration={2.4} />
-            </div>
-            <div className="text-xs text-slate-600 font-extrabold uppercase tracking-wider">
-              Mises en Relation RH
-            </div>
-            <p className="text-[11px] text-slate-400 font-medium hidden sm:block">Recrutements directs réussis</p>
-          </div>
-
-          <div className="p-3 pt-5 md:pt-3 space-y-2">
-            <div className="w-10 h-10 mx-auto rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 mb-2 shadow-xs">
-              <Award className="w-5 h-5" />
-            </div>
-            <div className="text-3xl sm:text-4xl font-black text-emerald-600">
-              <AnimatedCounter to={98} suffix="%" duration={1.8} />
-            </div>
-            <div className="text-xs text-slate-600 font-extrabold uppercase tracking-wider">
-              Satisfaction Clients
-            </div>
-            <p className="text-[11px] text-slate-400 font-medium hidden sm:block">Avis positifs candidats & RH</p>
-          </div>
-
-        </div>
-      </motion.section>
 
       {/* BLOC POUR CANDIDATS & BLOC POUR ENTREPRISES */}
       <section className="grid grid-cols-1 md:grid-cols-2 gap-8">

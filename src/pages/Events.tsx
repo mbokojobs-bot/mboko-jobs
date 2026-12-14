@@ -8,10 +8,14 @@ import {
   CheckCircle2, 
   MessageSquare, 
   Building2, 
-  X
+  X,
+  AlertCircle
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { RecruitmentEvent } from '../types';
+import { safeFetchJson } from '../lib/api';
+import { collection, addDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 
 export const Events: React.FC = () => {
   const [events, setEvents] = useState<RecruitmentEvent[]>([]);
@@ -40,6 +44,7 @@ export const Events: React.FC = () => {
   });
 
   const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<{
     text: string;
     whatsAppUrl?: string;
@@ -50,12 +55,9 @@ export const Events: React.FC = () => {
   }, []);
 
   const fetchEvents = () => {
-    fetch('/api/evenements')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success) setEvents(data.events);
-      })
-      .catch(console.error);
+    safeFetchJson('/api/evenements').then(data => {
+      if (data?.success && Array.isArray(data.events)) setEvents(data.events);
+    });
   };
 
   const handleRegister = async (e: React.FormEvent) => {
@@ -64,8 +66,10 @@ export const Events: React.FC = () => {
 
     setSubmitting(true);
     setFeedbackMessage(null);
+    setErrorMessage(null);
 
     try {
+      // 1. Call backend for persistence (Supabase), email & WhatsApp message
       const res = await fetch('/api/evenements/inscription', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -75,16 +79,37 @@ export const Events: React.FC = () => {
         })
       });
 
-      const data = await res.json();
-      if (data.success) {
-        setFeedbackMessage({
-          text: data.message,
-          whatsAppUrl: data.whatsAppUrl
-        });
-        fetchEvents();
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setErrorMessage(data?.message || 'Erreur lors de l\'inscription à l\'événement.');
+        return;
       }
+
+      // 2. Save directly to Firestore database
+      try {
+        await addDoc(collection(db, 'event_registrations'), {
+          eventId: selectedEvent.id,
+          eventTitle: selectedEvent.title,
+          fullName: regFormData.fullName,
+          email: regFormData.email || '',
+          phone: regFormData.phone,
+          profileType: regFormData.profileType,
+          status: 'Confirmé',
+          createdAt: new Date().toISOString()
+        });
+      } catch (fsErr) {
+        console.warn('Firestore event_registrations warning:', fsErr);
+      }
+
+      setFeedbackMessage({
+        text: data.message,
+        whatsAppUrl: data.whatsAppUrl
+      });
+      setSelectedEvent(null);
+      fetchEvents();
     } catch (err) {
-      console.error(err);
+      console.error('Erreur inscription événement:', err);
+      setErrorMessage('Erreur réseau lors de l\'inscription. Veuillez réessayer.');
     } finally {
       setSubmitting(false);
     }
@@ -96,24 +121,49 @@ export const Events: React.FC = () => {
 
     setSubmitting(true);
     setFeedbackMessage(null);
+    setErrorMessage(null);
 
     try {
+      // 1. Call backend for Supabase persistence, email & WhatsApp
       const res = await fetch('/api/evenements/proposer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(propFormData)
       });
 
-      const data = await res.json();
-      if (data.success) {
-        setFeedbackMessage({
-          text: data.message,
-          whatsAppUrl: data.whatsAppUrl
-        });
-        setShowProposalForm(false);
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setErrorMessage(data?.message || 'Erreur lors de l\'enregistrement de votre proposition.');
+        return;
       }
+
+      // 2. Save directly to Firestore database
+      try {
+        await addDoc(collection(db, 'event_proposals'), {
+          companyName: propFormData.companyName,
+          contactPerson: propFormData.contactPerson,
+          phoneWhatsApp: propFormData.phoneWhatsApp,
+          email: propFormData.email || '',
+          eventDate: propFormData.eventDate || '',
+          eventType: propFormData.eventType,
+          targetProfiles: propFormData.targetProfiles || '',
+          expectedParticipants: propFormData.expectedParticipants || 30,
+          description: propFormData.description || '',
+          status: 'En attente de validation',
+          createdAt: new Date().toISOString()
+        });
+      } catch (fsErr) {
+        console.warn('Firestore event_proposals warning:', fsErr);
+      }
+
+      setFeedbackMessage({
+        text: data.message,
+        whatsAppUrl: data.whatsAppUrl
+      });
+      setShowProposalForm(false);
     } catch (err) {
-      console.error(err);
+      console.error('Erreur proposition événement:', err);
+      setErrorMessage('Erreur réseau lors de l\'envoi de la proposition.');
     } finally {
       setSubmitting(false);
     }
@@ -143,6 +193,12 @@ export const Events: React.FC = () => {
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 pt-4">
+      {errorMessage && (
+        <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-xs font-medium flex items-center gap-3">
+          <AlertCircle className="w-5 h-5 text-red-500 shrink-0" />
+          <span>{errorMessage}</span>
+        </div>
+      )}
       {/* FEEDBACK NOTIFICATION */}
       {feedbackMessage && (
         <motion.div 
@@ -222,7 +278,7 @@ export const Events: React.FC = () => {
                 type="text"
                 value={propFormData.eventDate}
                 onChange={(e) => setPropFormData({ ...propFormData, eventDate: e.target.value })}
-                placeholder="Ex: 25 Septembre 2026"
+                placeholder="Ex: 25 Septembre"
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-orange-500 focus:bg-white font-medium"
               />
             </div>

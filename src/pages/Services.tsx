@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { PageHeroHeader } from '../components/PageHeroHeader';
 import { 
-  Sparkles, 
+  AlertCircle, 
   FileText, 
   Mail, 
   Award, 
@@ -17,6 +17,8 @@ import {
 import { motion } from 'motion/react';
 import { JobService } from '../types';
 import { initialServices } from '../data/mockData';
+import { collection, addDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 
 export const Services: React.FC = () => {
   const [selectedService, setSelectedService] = useState<JobService | null>(null);
@@ -28,6 +30,7 @@ export const Services: React.FC = () => {
   });
 
   const [submitting, setSubmitting] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
   const [orderResult, setOrderResult] = useState<{
     message: string;
     whatsAppUrl: string;
@@ -38,7 +41,9 @@ export const Services: React.FC = () => {
     if (!selectedService || !orderFormData.fullName || !orderFormData.phone) return;
 
     setSubmitting(true);
+    setOrderError(null);
     try {
+      // 1. Call backend route (Supabase + Resend email)
       const res = await fetch('/api/services/commander', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -48,15 +53,38 @@ export const Services: React.FC = () => {
         })
       });
 
-      const data = await res.json();
-      if (data.success) {
-        setOrderResult({
-          message: data.message,
-          whatsAppUrl: data.whatsAppUrl
-        });
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok || !data?.success) {
+        setOrderError(data?.message || 'Erreur serveur lors de l\'enregistrement de la commande.');
+        return;
       }
+
+      // 2. Save directly to Firestore database
+      try {
+        await addDoc(collection(db, 'service_orders'), {
+          serviceId: selectedService.id,
+          serviceTitle: selectedService.title,
+          startingPrice: selectedService.startingPrice,
+          category: selectedService.category,
+          fullName: orderFormData.fullName,
+          phone: orderFormData.phone,
+          email: orderFormData.email || '',
+          details: orderFormData.details || '',
+          status: 'Enregistré',
+          createdAt: new Date().toISOString()
+        });
+      } catch (fsErr) {
+        console.warn('Firestore service_orders sync warning:', fsErr);
+      }
+
+      setOrderResult({
+        message: data.message,
+        whatsAppUrl: data.whatsAppUrl
+      });
     } catch (err) {
       console.error(err);
+      setOrderError('Erreur réseau lors de la commande. Veuillez réessayer.');
     } finally {
       setSubmitting(false);
     }
@@ -210,6 +238,12 @@ export const Services: React.FC = () => {
               </div>
             ) : (
               <form onSubmit={handleOrder} className="space-y-4">
+                {orderError && (
+                  <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs font-medium flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                    <span>{orderError}</span>
+                  </div>
+                )}
                 <div>
                   <label className="text-xs font-bold text-slate-700 block mb-1">Nom et Prénom *</label>
                   <input

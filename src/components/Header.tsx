@@ -1,23 +1,28 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { 
-  Briefcase, 
-  Menu, 
-  X, 
-  FileCheck, 
-  Building2, 
-  Globe, 
-  Calendar, 
-  Sparkles, 
-  BookOpen, 
-  Info, 
-  PhoneCall, 
-  User, 
-  LogOut, 
+import {
+  Briefcase,
+  Menu,
+  X,
+  FileCheck,
+  Building2,
+  Globe,
+  Calendar,
+  BookOpen,
+  Info,
+  PhoneCall,
+  User,
+  LogOut,
   LogIn,
   ChevronDown,
   Award,
-  Layers
+  Bell,
+  BellRing,
+  Mail,
+  Check,
+  Compass,
+  ClipboardCheck,
+  AlertCircle,
 } from 'lucide-react';
 import { UserProfile } from './AuthModal';
 import logoImg from '../assets/images/mboko_jobs_logo_1785221201633.jpg';
@@ -30,12 +35,12 @@ interface HeaderProps {
   onLogout?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ 
-  activeTab, 
-  setActiveTab, 
-  currentUser, 
-  onOpenAuth, 
-  onLogout 
+export const Header: React.FC<HeaderProps> = ({
+  activeTab,
+  setActiveTab,
+  currentUser,
+  onOpenAuth,
+  onLogout,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -43,13 +48,55 @@ export const Header: React.FC<HeaderProps> = ({
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [mobileAccordion, setMobileAccordion] = useState<string | null>('opportunites');
 
+  // Notification system state
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<
+    Array<{ id: string; title: string; category: string; summary: string; date: string; read?: boolean }>
+  >([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [subscribeEmailInput, setSubscribeEmailInput] = useState('');
+  const [subscribeStatus, setSubscribeStatus] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    fetch('/api/notifications')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && data.success && Array.isArray(data.notifications)) {
+          setNotifications(data.notifications);
+          setUnreadCount(data.unreadCount || data.notifications.length);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSubscribeAlerts = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!subscribeEmailInput || !subscribeEmailInput.includes('@')) return;
+    setSubscribeStatus(null);
+    try {
+      const res = await fetch('/api/notifications/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: subscribeEmailInput }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data && data.success) {
+        setSubscribeStatus({ ok: true, text: 'Abonné(e) avec succès aux alertes.' });
+        setSubscribeEmailInput('');
+      } else {
+        setSubscribeStatus({
+          ok: false,
+          text: data?.message || "Impossible d'enregistrer votre email.",
+        });
+      }
+    } catch {
+      setSubscribeStatus({ ok: false, text: 'Erreur de connexion au serveur.' });
+    }
+  };
+
   useEffect(() => {
     const handleScroll = () => {
-      if (window.scrollY > 15) {
-        setScrolled(true);
-      } else {
-        setScrolled(false);
-      }
+      setScrolled(window.scrollY > 15);
     };
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
@@ -66,132 +113,160 @@ export const Header: React.FC<HeaderProps> = ({
   const isGroupActive = (ids: string[]) => ids.includes(activeTab);
 
   return (
-    <header 
-      className={`sticky top-0 z-50 transition-all duration-300 ${
-        scrolled 
-          ? 'bg-white/85 backdrop-blur-2xl shadow-xl shadow-slate-900/5 border-b border-emerald-500/20 py-2.5' 
-          : 'bg-white/95 backdrop-blur-xl border-b border-slate-200/80 py-3.5'
+    <header
+      className={`sticky top-0 z-50 transition-all duration-300 bg-white/90 backdrop-blur-[16px] border-b border-emerald-500/25 shadow-sm ${
+        scrolled ? 'py-2' : 'py-3'
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between">
-          
-          {/* Real Brand PNG Logo */}
-          <div 
+          {/* Official Circular Emblem Logo */}
+          <div
             onClick={() => handleNavClick('home')}
-            className="flex items-center gap-3 cursor-pointer group shrink-0"
+            className="flex items-center gap-3 cursor-pointer group shrink-0 py-1"
           >
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl overflow-hidden p-0.5 bg-gradient-to-br from-emerald-500 to-orange-500 shadow-md shadow-orange-500/20 group-hover:scale-105 transition-transform">
-              <img 
-                src={logoImg} 
-                alt="Mboko Jobs Logo" 
-                className="w-full h-full object-cover rounded-[14px]"
+            <motion.div
+              layoutId="app-header-logo-image"
+              className="w-11 h-11 sm:w-12 sm:h-12 rounded-full overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-600 via-emerald-500 to-emerald-800 shadow-md shadow-emerald-600/20 group-hover:scale-105 transition-transform shrink-0"
+            >
+              <img
+                src={logoImg}
+                alt="Mboko Jobs Logo"
+                className="w-full h-full object-cover rounded-full"
               />
-            </div>
+            </motion.div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 font-sans">
-                  MBOKO <span className="text-orange-500">JOBS</span>
-                </span>
+                <motion.span
+                  layoutId="app-header-brand-title"
+                  className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 font-sans"
+                >
+                  MBOKO <span className="text-emerald-600">JOBS</span>
+                </motion.span>
               </div>
-              <p className="text-[10px] sm:text-[11px] text-emerald-700 font-semibold tracking-wide hidden sm:block">
-                Passerelle Emploi & RH Cameroun
+              <p className="text-[10px] sm:text-[11px] text-emerald-700 font-bold tracking-wide hidden sm:block">
+                Emploi & Recrutement au Cameroun
               </p>
             </div>
           </div>
 
-          {/* Clean Grouped Dropdown Navigation Bar (Desktop & Tablet) */}
-          <nav className="hidden md:flex items-center space-x-1.5 bg-slate-50/90 p-1.5 rounded-2xl border border-slate-200/80 backdrop-blur-md shadow-xs relative">
-            
+          {/* Desktop Grouped Navigation Bar */}
+          <nav className="hidden lg:flex items-center space-x-1.5 bg-slate-50/90 p-1.5 rounded-2xl border border-slate-200/80 backdrop-blur-md shadow-xs relative">
             {/* 1. Accueil */}
-            <button
+            <motion.button
+              whileTap={{ scale: 0.96 }}
               onClick={() => handleNavClick('home')}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-extrabold transition cursor-pointer ${
                 activeTab === 'home'
-                  ? 'bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-md shadow-orange-500/25'
-                  : 'text-slate-700 hover:text-orange-600 hover:bg-orange-50/80'
+                  ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white shadow-md shadow-emerald-600/20'
+                  : 'text-slate-700 hover:text-emerald-700 hover:bg-emerald-50/80'
               }`}
             >
-              <Briefcase className={`w-3.5 h-3.5 ${activeTab === 'home' ? 'text-white' : 'text-slate-500'}`} />
+              <Briefcase className={`w-4 h-4 ${activeTab === 'home' ? 'text-white' : 'text-emerald-600'}`} />
               <span>Accueil</span>
-            </button>
+            </motion.button>
 
-            {/* 2. Sub-tab Dropdown: Opportunités (Annonces, Concours, CV) */}
-            <div 
+            {/* 2. Offres & Concours */}
+            <div
               className="relative"
               onMouseEnter={() => setActiveDropdown('opportunites')}
               onMouseLeave={() => setActiveDropdown(null)}
             >
-              <button
+              <motion.button
+                whileTap={{ scale: 0.97 }}
                 onClick={() => setActiveDropdown(activeDropdown === 'opportunites' ? null : 'opportunites')}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-extrabold transition-all duration-200 cursor-pointer group ${
                   isGroupActive(['annonces-concours', 'admission', 'conseils'])
                     ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
                     : 'text-slate-700 hover:text-emerald-700 hover:bg-emerald-50/80'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5 text-orange-500" />
-                <span>Opportunités</span>
-                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${activeDropdown === 'opportunites' ? 'rotate-180 text-white' : 'text-slate-400'}`} />
-              </button>
+                <Compass
+                  className={`w-4 h-4 transition-transform duration-200 ${
+                    isGroupActive(['annonces-concours', 'admission', 'conseils'])
+                      ? 'text-white'
+                      : 'text-emerald-600'
+                  }`}
+                />
+                <span>Offres</span>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-200 ${
+                    activeDropdown === 'opportunites'
+                      ? 'rotate-180'
+                      : ''
+                  } ${
+                    isGroupActive(['annonces-concours', 'admission', 'conseils'])
+                      ? 'text-white'
+                      : 'text-slate-400 group-hover:text-emerald-600'
+                  }`}
+                />
+              </motion.button>
 
               <AnimatePresence>
                 {activeDropdown === 'opportunites' && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: -12, scale: 0.96 }}
+                  <motion.div
+                    initial={{ opacity: 0, y: -12, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -8, scale: 0.96 }}
-                    transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                    className="absolute top-full left-0 mt-2.5 w-72 bg-white/95 backdrop-blur-2xl border border-emerald-400/40 ring-1 ring-emerald-500/20 rounded-2xl shadow-2xl shadow-emerald-950/15 p-3 z-50 text-xs font-bold space-y-1.5 overflow-hidden"
+                    exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute top-full left-0 mt-2 w-80 bg-white/95 backdrop-blur-[16px] border border-emerald-500/25 ring-1 ring-emerald-500/15 rounded-2xl shadow-2xl shadow-slate-900/10 p-2.5 z-50 text-xs font-bold space-y-1 overflow-hidden"
                   >
                     <button
                       onClick={() => handleNavClick('annonces-concours')}
-                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-left cursor-pointer ${
-                        activeTab === 'annonces-concours' ? 'bg-orange-50 text-orange-600 font-extrabold border border-orange-200' : 'text-slate-700 hover:bg-emerald-50/80 hover:text-emerald-700'
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-left cursor-pointer ${
+                        activeTab === 'annonces-concours'
+                          ? 'bg-emerald-50 text-emerald-700 font-extrabold border border-emerald-200'
+                          : 'text-slate-700 hover:bg-emerald-50/80 hover:text-emerald-700'
                       }`}
                     >
-                      <Sparkles className="w-4 h-4 text-orange-500 shrink-0" />
+                      <Briefcase className="w-4 h-4 text-emerald-600 shrink-0" />
                       <div>
-                        <div className="text-slate-900 font-extrabold">Annonces d'Emploi</div>
+                        <div className="text-slate-900 font-extrabold text-xs">Annonces d'Emploi</div>
                         <div className="text-[10px] text-slate-500 font-normal">Offres PME & Entreprises au Cameroun</div>
                       </div>
                     </button>
 
                     <button
                       onClick={() => handleNavClick('annonces-concours')}
-                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-left cursor-pointer ${
-                        activeTab === 'annonces-concours' ? 'bg-emerald-50 text-emerald-700 font-extrabold border border-emerald-200' : 'text-slate-700 hover:bg-emerald-50/80 hover:text-emerald-700'
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-left cursor-pointer ${
+                        activeTab === 'annonces-concours'
+                          ? 'bg-emerald-50 text-emerald-700 font-extrabold border border-emerald-200'
+                          : 'text-slate-700 hover:bg-emerald-50/80 hover:text-emerald-700'
                       }`}
                     >
-                      <Award className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <Award className="w-4 h-4 text-orange-500 shrink-0" />
                       <div>
-                        <div className="text-slate-900 font-extrabold">Concours Administratifs</div>
+                        <div className="text-slate-900 font-extrabold text-xs">Concours Administratifs</div>
                         <div className="text-[10px] text-slate-500 font-normal">Arrêtés MINFOPRA, ENAM, Police & Armée</div>
                       </div>
                     </button>
 
                     <button
                       onClick={() => handleNavClick('admission')}
-                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-left cursor-pointer ${
-                        activeTab === 'admission' ? 'bg-emerald-50 text-emerald-700 font-extrabold border border-emerald-200' : 'text-slate-700 hover:bg-emerald-50/80 hover:text-emerald-700'
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-left cursor-pointer ${
+                        activeTab === 'admission'
+                          ? 'bg-emerald-50 text-emerald-700 font-extrabold border border-emerald-200'
+                          : 'text-slate-700 hover:bg-emerald-50/80 hover:text-emerald-700'
                       }`}
                     >
-                      <FileCheck className="w-4 h-4 text-orange-500 shrink-0" />
+                      <FileCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                       <div>
-                        <div className="text-slate-900 font-extrabold">Déposer mon CV (Admission)</div>
-                        <div className="text-[10px] text-slate-500 font-normal">Passerelle directe vers les recruteurs</div>
+                        <div className="text-slate-900 font-extrabold text-xs">Déposer mon CV (Admission)</div>
+                        <div className="text-[10px] text-slate-500 font-normal">Accès direct auprès des recruteurs</div>
                       </div>
                     </button>
 
                     <button
                       onClick={() => handleNavClick('conseils')}
-                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-left cursor-pointer ${
-                        activeTab === 'conseils' ? 'bg-orange-50 text-orange-600 font-extrabold border border-orange-200' : 'text-slate-700 hover:bg-emerald-50/80 hover:text-emerald-700'
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-left cursor-pointer ${
+                        activeTab === 'conseils'
+                          ? 'bg-emerald-50 text-emerald-700 font-extrabold border border-emerald-200'
+                          : 'text-slate-700 hover:bg-emerald-50/80 hover:text-emerald-700'
                       }`}
                     >
-                      <BookOpen className="w-4 h-4 text-slate-500 shrink-0" />
+                      <BookOpen className="w-4 h-4 text-slate-600 shrink-0" />
                       <div>
-                        <div className="text-slate-900 font-extrabold">Conseils Carrière</div>
+                        <div className="text-slate-900 font-extrabold text-xs">Conseils Carrière</div>
                         <div className="text-[10px] text-slate-500 font-normal">Guides CV, entretiens & salaires</div>
                       </div>
                     </button>
@@ -200,38 +275,55 @@ export const Header: React.FC<HeaderProps> = ({
               </AnimatePresence>
             </div>
 
-            {/* 3. Sub-tab Dropdown: Recruteurs & PME */}
-            <div 
+            {/* 3. Espace PME & RH */}
+            <div
               className="relative"
               onMouseEnter={() => setActiveDropdown('pme')}
               onMouseLeave={() => setActiveDropdown(null)}
             >
-              <button
+              <motion.button
+                whileTap={{ scale: 0.97 }}
                 onClick={() => setActiveDropdown(activeDropdown === 'pme' ? null : 'pme')}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-extrabold transition-all duration-200 cursor-pointer group ${
                   isGroupActive(['demandes-entreprises', 'visibilite', 'services', 'evenements'])
-                    ? 'bg-slate-900 text-white shadow-md'
-                    : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100'
+                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
+                    : 'text-slate-700 hover:text-emerald-700 hover:bg-emerald-50/80'
                 }`}
               >
-                <Building2 className="w-3.5 h-3.5 text-emerald-600" />
+                <Building2
+                  className={`w-4 h-4 ${
+                    isGroupActive(['demandes-entreprises', 'visibilite', 'services', 'evenements'])
+                      ? 'text-white'
+                      : 'text-emerald-600'
+                  }`}
+                />
                 <span>Espace PME & RH</span>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-              </button>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-200 ${
+                    activeDropdown === 'pme' ? 'rotate-180' : ''
+                  } ${
+                    isGroupActive(['demandes-entreprises', 'visibilite', 'services', 'evenements'])
+                      ? 'text-white'
+                      : 'text-slate-400 group-hover:text-emerald-600'
+                  }`}
+                />
+              </motion.button>
 
               <AnimatePresence>
                 {activeDropdown === 'pme' && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  <motion.div
+                    initial={{ opacity: 0, y: -12, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 6, scale: 0.95 }}
-                    transition={{ duration: 0.18, ease: "easeOut" }}
-                    className="absolute top-full left-0 mt-1 w-60 bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-2xl shadow-2xl p-2 z-50 text-xs font-bold space-y-1"
+                    exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute top-full left-0 mt-2 w-72 bg-white/95 backdrop-blur-[16px] border border-emerald-500/25 ring-1 ring-emerald-500/15 rounded-2xl shadow-2xl shadow-slate-900/10 p-2.5 z-50 text-xs font-bold space-y-1"
                   >
                     <button
                       onClick={() => handleNavClick('demandes-entreprises')}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition text-left cursor-pointer ${
-                        activeTab === 'demandes-entreprises' ? 'bg-emerald-50 text-emerald-700 font-extrabold' : 'text-slate-700 hover:bg-slate-50'
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-left cursor-pointer ${
+                        activeTab === 'demandes-entreprises'
+                          ? 'bg-emerald-50 text-emerald-700 font-extrabold border border-emerald-200'
+                          : 'text-slate-700 hover:bg-emerald-50/80 hover:text-emerald-700'
                       }`}
                     >
                       <Building2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -243,8 +335,10 @@ export const Header: React.FC<HeaderProps> = ({
 
                     <button
                       onClick={() => handleNavClick('visibilite')}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition text-left cursor-pointer ${
-                        activeTab === 'visibilite' ? 'bg-orange-50 text-orange-600 font-extrabold' : 'text-slate-700 hover:bg-slate-50'
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-left cursor-pointer ${
+                        activeTab === 'visibilite'
+                          ? 'bg-emerald-50 text-emerald-700 font-extrabold border border-emerald-200'
+                          : 'text-slate-700 hover:bg-emerald-50/80 hover:text-emerald-700'
                       }`}
                     >
                       <Globe className="w-4 h-4 text-orange-500 shrink-0" />
@@ -256,11 +350,13 @@ export const Header: React.FC<HeaderProps> = ({
 
                     <button
                       onClick={() => handleNavClick('services')}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition text-left cursor-pointer ${
-                        activeTab === 'services' ? 'bg-emerald-50 text-emerald-700 font-extrabold' : 'text-slate-700 hover:bg-slate-50'
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-left cursor-pointer ${
+                        activeTab === 'services'
+                          ? 'bg-emerald-50 text-emerald-700 font-extrabold border border-emerald-200'
+                          : 'text-slate-700 hover:bg-emerald-50/80 hover:text-emerald-700'
                       }`}
                     >
-                      <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <ClipboardCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                       <div>
                         <div className="text-slate-900 font-extrabold">Nos Services RH</div>
                         <div className="text-[10px] text-slate-500 font-normal">Accompagnement de proximité</div>
@@ -269,11 +365,13 @@ export const Header: React.FC<HeaderProps> = ({
 
                     <button
                       onClick={() => handleNavClick('evenements')}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition text-left cursor-pointer ${
-                        activeTab === 'evenements' ? 'bg-orange-50 text-orange-600 font-extrabold' : 'text-slate-700 hover:bg-slate-50'
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-left cursor-pointer ${
+                        activeTab === 'evenements'
+                          ? 'bg-emerald-50 text-emerald-700 font-extrabold border border-emerald-200'
+                          : 'text-slate-700 hover:bg-emerald-50/80 hover:text-emerald-700'
                       }`}
                     >
-                      <Calendar className="w-4 h-4 text-slate-500 shrink-0" />
+                      <Calendar className="w-4 h-4 text-slate-600 shrink-0" />
                       <div>
                         <div className="text-slate-900 font-extrabold">Événements Pro & Forums</div>
                         <div className="text-[10px] text-slate-500 font-normal">Job datings et salons</div>
@@ -284,41 +382,56 @@ export const Header: React.FC<HeaderProps> = ({
               </AnimatePresence>
             </div>
 
-            {/* 4. Sub-tab Dropdown: À propos & Contact */}
-            <div 
+            {/* 4. Info & Contact */}
+            <div
               className="relative"
               onMouseEnter={() => setActiveDropdown('info')}
               onMouseLeave={() => setActiveDropdown(null)}
             >
-              <button
+              <motion.button
+                whileTap={{ scale: 0.97 }}
                 onClick={() => setActiveDropdown(activeDropdown === 'info' ? null : 'info')}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs font-extrabold transition-all duration-200 cursor-pointer group ${
                   isGroupActive(['a-propos', 'contact'])
-                    ? 'bg-orange-500 text-white shadow-md shadow-orange-500/20'
-                    : 'text-slate-700 hover:text-orange-600 hover:bg-orange-50/80'
+                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
+                    : 'text-slate-700 hover:text-emerald-700 hover:bg-emerald-50/80'
                 }`}
               >
-                <Info className="w-3.5 h-3.5 text-slate-500" />
+                <Info
+                  className={`w-4 h-4 ${
+                    isGroupActive(['a-propos', 'contact']) ? 'text-white' : 'text-emerald-600'
+                  }`}
+                />
                 <span>Info & Contact</span>
-                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${activeDropdown === 'info' ? 'rotate-180 text-white' : 'text-slate-400'}`} />
-              </button>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-200 ${
+                    activeDropdown === 'info' ? 'rotate-180' : ''
+                  } ${
+                    isGroupActive(['a-propos', 'contact'])
+                      ? 'text-white'
+                      : 'text-slate-400 group-hover:text-emerald-600'
+                  }`}
+                />
+              </motion.button>
 
               <AnimatePresence>
                 {activeDropdown === 'info' && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  <motion.div
+                    initial={{ opacity: 0, y: -12, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 6, scale: 0.95 }}
-                    transition={{ duration: 0.18, ease: "easeOut" }}
-                    className="absolute top-full right-0 mt-1 w-52 bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-2xl shadow-2xl p-2 z-50 text-xs font-bold space-y-1"
+                    exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute top-full right-0 mt-2 w-60 bg-white/95 backdrop-blur-[16px] border border-emerald-500/25 ring-1 ring-emerald-500/15 rounded-2xl shadow-2xl shadow-slate-900/10 p-2.5 z-50 text-xs font-bold space-y-1"
                   >
                     <button
                       onClick={() => handleNavClick('a-propos')}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition text-left cursor-pointer ${
-                        activeTab === 'a-propos' ? 'bg-orange-50 text-orange-600 font-extrabold' : 'text-slate-700 hover:bg-slate-50'
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-left cursor-pointer ${
+                        activeTab === 'a-propos'
+                          ? 'bg-emerald-50 text-emerald-700 font-extrabold border border-emerald-200'
+                          : 'text-slate-700 hover:bg-emerald-50/80 hover:text-emerald-700'
                       }`}
                     >
-                      <Info className="w-4 h-4 text-slate-500 shrink-0" />
+                      <Info className="w-4 h-4 text-slate-600 shrink-0" />
                       <div>
                         <div className="text-slate-900 font-extrabold">À propos de nous</div>
                         <div className="text-[10px] text-slate-500 font-normal">Mission, FAQ & vision</div>
@@ -327,8 +440,10 @@ export const Header: React.FC<HeaderProps> = ({
 
                     <button
                       onClick={() => handleNavClick('contact')}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition text-left cursor-pointer ${
-                        activeTab === 'contact' ? 'bg-emerald-50 text-emerald-700 font-extrabold' : 'text-slate-700 hover:bg-slate-50'
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-left cursor-pointer ${
+                        activeTab === 'contact'
+                          ? 'bg-emerald-50 text-emerald-700 font-extrabold border border-emerald-200'
+                          : 'text-slate-700 hover:bg-emerald-50/80 hover:text-emerald-700'
                       }`}
                     >
                       <PhoneCall className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -341,11 +456,148 @@ export const Header: React.FC<HeaderProps> = ({
                 )}
               </AnimatePresence>
             </div>
-
           </nav>
 
-          {/* User Auth Action Button (Desktop & Tablet) */}
-          <div className="hidden lg:flex items-center gap-2">
+          {/* User Auth Action & Notification Bell Button (Desktop) */}
+          <div className="hidden lg:flex items-center gap-2.5">
+            <div className="relative">
+              <motion.button
+                whileHover={{ scale: 1.04 }}
+                whileTap={{ scale: 0.96 }}
+                onClick={() => {
+                  setNotifOpen(!notifOpen);
+                  setUnreadCount(0);
+                }}
+                className="relative p-2.5 bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-700 border border-slate-200/90 rounded-2xl transition cursor-pointer flex items-center justify-center"
+                aria-label="Notifications et alertes"
+              >
+                <Bell className="w-5 h-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-orange-600 text-[10px] font-black text-white shadow-md shadow-orange-600/30">
+                    {unreadCount}
+                  </span>
+                )}
+              </motion.button>
+
+              <AnimatePresence>
+                {notifOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -8, scale: 0.95 }}
+                    transition={{ duration: 0.2 }}
+                    className="absolute right-0 mt-3 w-80 sm:w-96 bg-white/95 backdrop-blur-2xl border border-emerald-500/20 ring-1 ring-emerald-500/10 rounded-3xl shadow-2xl p-4 z-50 text-xs font-bold space-y-3"
+                  >
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                      <div className="flex items-center gap-2">
+                        <BellRing className="w-4 h-4 text-emerald-600" />
+                        <span className="text-slate-900 font-black text-sm">Alertes Emploi</span>
+                      </div>
+                      <button
+                        onClick={() => setNotifOpen(false)}
+                        className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                        aria-label="Fermer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <form
+                      onSubmit={handleSubscribeAlerts}
+                      className="bg-emerald-50/90 border border-emerald-200 rounded-2xl p-3 space-y-2"
+                    >
+                      <p className="text-[11px] text-emerald-900 font-extrabold flex items-center gap-1.5">
+                        <Mail className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Recevoir les alertes par Email :</span>
+                      </p>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="email"
+                          required
+                          placeholder="votre.email@gmail.com"
+                          value={subscribeEmailInput}
+                          onChange={(e) => setSubscribeEmailInput(e.target.value)}
+                          className="w-full bg-white border border-emerald-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 font-medium"
+                        />
+                        <button
+                          type="submit"
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3 py-1.5 rounded-xl text-xs shrink-0 cursor-pointer transition shadow-xs"
+                        >
+                          Activer
+                        </button>
+                      </div>
+                      {subscribeStatus && (
+                        <p
+                          className={`text-[10px] font-bold flex items-center gap-1 ${
+                            subscribeStatus.ok ? 'text-emerald-700' : 'text-red-600'
+                          }`}
+                        >
+                          {subscribeStatus.ok ? (
+                            <Check className="w-3 h-3 text-emerald-600" />
+                          ) : (
+                            <AlertCircle className="w-3 h-3 text-red-500" />
+                          )}
+                          {subscribeStatus.text}
+                        </p>
+                      )}
+                    </form>
+
+                    <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
+                      {notifications.length === 0 ? (
+                        <div className="py-6 text-center text-slate-500 font-medium space-y-1">
+                          <p className="text-xs font-semibold text-slate-700">
+                            Aucune nouvelle alerte pour le moment
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            Les nouvelles offres et arrêtés officiels s'afficheront ici.
+                          </p>
+                        </div>
+                      ) : (
+                        notifications.map((item) => (
+                          <div
+                            key={item.id}
+                            onClick={() => {
+                              setNotifOpen(false);
+                              if (item.category === 'Concours' || item.category === 'Annonce Emploi') {
+                                handleNavClick('annonces-concours');
+                              } else if (item.category === 'Événement RH') {
+                                handleNavClick('evenements');
+                              }
+                            }}
+                            className="p-3 bg-slate-50 hover:bg-emerald-50/80 border border-slate-200/80 rounded-2xl transition cursor-pointer space-y-1 group"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span
+                                className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                                  item.category === 'Concours'
+                                    ? 'bg-orange-100 text-orange-700'
+                                    : 'bg-emerald-100 text-emerald-800'
+                                }`}
+                              >
+                                {item.category}
+                              </span>
+                              <span className="text-[9px] text-slate-400 font-mono">
+                                {new Date(item.date).toLocaleDateString('fr-FR', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                })}
+                              </span>
+                            </div>
+                            <p className="text-xs font-extrabold text-slate-900 group-hover:text-emerald-700 transition">
+                              {item.title}
+                            </p>
+                            <p className="text-[11px] text-slate-600 font-normal line-clamp-2">
+                              {item.summary}
+                            </p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
             {currentUser ? (
               <div className="relative">
                 <button
@@ -353,7 +605,10 @@ export const Header: React.FC<HeaderProps> = ({
                   className="flex items-center gap-2.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-2xl text-xs font-bold transition cursor-pointer"
                 >
                   <img
-                    src={currentUser.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'}
+                    src={
+                      currentUser.avatarUrl ||
+                      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'
+                    }
                     alt={currentUser.name}
                     className="w-7 h-7 rounded-full object-cover border border-emerald-500"
                   />
@@ -375,7 +630,7 @@ export const Header: React.FC<HeaderProps> = ({
                     </div>
                     <button
                       onClick={() => handleNavClick('admission')}
-                      className="w-full text-left px-3 py-2 text-slate-700 hover:bg-orange-50 hover:text-orange-600 rounded-xl transition"
+                      className="w-full text-left px-3 py-2 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 rounded-xl transition cursor-pointer"
                     >
                       Mon Espace CV
                     </button>
@@ -385,7 +640,7 @@ export const Header: React.FC<HeaderProps> = ({
                           onLogout();
                           setUserDropdownOpen(false);
                         }}
-                        className="w-full text-left px-3 py-2 text-red-600 hover:bg-red-50 rounded-xl transition flex items-center gap-2"
+                        className="w-full text-left px-3 py-2 text-red-600 hover:bg-red-50 rounded-xl transition flex items-center gap-2 cursor-pointer"
                       >
                         <LogOut className="w-3.5 h-3.5" /> Se déconnecter
                       </button>
@@ -396,7 +651,7 @@ export const Header: React.FC<HeaderProps> = ({
             ) : (
               <button
                 onClick={onOpenAuth}
-                className="py-2.5 px-4 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-extrabold rounded-2xl text-xs shadow-md shadow-orange-500/20 hover:scale-105 active:scale-95 transition flex items-center gap-1.5 cursor-pointer"
+                className="py-2.5 px-4 bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 text-white font-extrabold rounded-2xl text-xs shadow-md shadow-emerald-600/20 hover:scale-[1.02] active:scale-95 transition flex items-center gap-1.5 cursor-pointer"
               >
                 <LogIn className="w-4 h-4" />
                 <span>Connexion / Inscription</span>
@@ -404,280 +659,465 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {/* Mobile menu trigger */}
-          <div className="md:hidden flex items-center gap-2">
+          {/* Mobile & Tablet menu trigger */}
+          <div className="lg:hidden flex items-center gap-2">
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setNotifOpen(!notifOpen);
+                  setUnreadCount(0);
+                }}
+                className="relative p-2 bg-slate-100 text-slate-700 border border-slate-200 rounded-xl transition cursor-pointer flex items-center justify-center min-h-[44px] min-w-[44px]"
+                aria-label="Notifications"
+              >
+                <Bell className="w-5 h-5 text-slate-700" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-orange-600 text-[9px] font-black text-white shadow-xs">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+
+              <AnimatePresence>
+                {notifOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 8, scale: 0.95 }}
+                    transition={{ duration: 0.2 }}
+                    className="fixed left-3 right-3 top-16 sm:left-auto sm:right-0 sm:top-full sm:absolute mt-2 sm:w-80 max-w-sm bg-white/95 backdrop-blur-2xl border border-emerald-500/20 ring-1 ring-emerald-500/10 rounded-3xl shadow-2xl p-4 z-50 text-xs font-bold space-y-3"
+                  >
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                      <div className="flex items-center gap-2">
+                        <BellRing className="w-4 h-4 text-emerald-600" />
+                        <span className="text-slate-900 font-black text-sm">Alertes Emploi</span>
+                      </div>
+                      <button
+                        onClick={() => setNotifOpen(false)}
+                        className="text-slate-400 hover:text-slate-700 p-1"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <form
+                      onSubmit={handleSubscribeAlerts}
+                      className="bg-emerald-50/90 border border-emerald-200 rounded-2xl p-3 space-y-2"
+                    >
+                      <p className="text-[11px] text-emerald-900 font-extrabold flex items-center gap-1.5">
+                        <Mail className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Recevoir les alertes par Email :</span>
+                      </p>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="email"
+                          required
+                          placeholder="votre.email@gmail.com"
+                          value={subscribeEmailInput}
+                          onChange={(e) => setSubscribeEmailInput(e.target.value)}
+                          className="w-full bg-white border border-emerald-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-600 font-medium"
+                        />
+                        <button
+                          type="submit"
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3 py-1.5 rounded-xl text-xs shrink-0 cursor-pointer transition shadow-xs"
+                        >
+                          Activer
+                        </button>
+                      </div>
+                      {subscribeStatus && (
+                        <p
+                          className={`text-[10px] font-bold flex items-center gap-1 ${
+                            subscribeStatus.ok ? 'text-emerald-700' : 'text-red-600'
+                          }`}
+                        >
+                          {subscribeStatus.ok ? (
+                            <Check className="w-3 h-3 text-emerald-600" />
+                          ) : (
+                            <AlertCircle className="w-3 h-3 text-red-500" />
+                          )}
+                          {subscribeStatus.text}
+                        </p>
+                      )}
+                    </form>
+
+                    <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
+                      {notifications.length === 0 ? (
+                        <div className="py-6 text-center text-slate-500 font-medium space-y-1">
+                          <p className="text-xs font-semibold text-slate-700">
+                            Aucune nouvelle alerte pour le moment
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            Les nouvelles annonces s'afficheront ici.
+                          </p>
+                        </div>
+                      ) : (
+                        notifications.map((item) => (
+                          <div
+                            key={item.id}
+                            onClick={() => {
+                              setNotifOpen(false);
+                              if (item.category === 'Concours' || item.category === 'Annonce Emploi') {
+                                handleNavClick('annonces-concours');
+                              } else if (item.category === 'Événement RH') {
+                                handleNavClick('evenements');
+                              }
+                            }}
+                            className="p-3 bg-slate-50 hover:bg-emerald-50/80 border border-slate-200/80 rounded-2xl transition cursor-pointer space-y-1 group"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span
+                                className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                                  item.category === 'Concours'
+                                    ? 'bg-orange-100 text-orange-700'
+                                    : 'bg-emerald-100 text-emerald-800'
+                                }`}
+                              >
+                                {item.category}
+                              </span>
+                              <span className="text-[9px] text-slate-400 font-mono">
+                                {new Date(item.date).toLocaleDateString('fr-FR', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                })}
+                              </span>
+                            </div>
+                            <p className="text-xs font-extrabold text-slate-900 group-hover:text-emerald-700 transition">
+                              {item.title}
+                            </p>
+                            <p className="text-[11px] text-slate-600 font-normal line-clamp-2">
+                              {item.summary}
+                            </p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
             {!currentUser ? (
               <button
                 onClick={onOpenAuth}
-                className="bg-gradient-to-r from-orange-500 to-orange-600 text-white font-extrabold text-xs px-3 py-2 rounded-xl shadow-md active:scale-95 transition flex items-center gap-1"
+                className="bg-gradient-to-r from-emerald-600 to-emerald-700 text-white font-extrabold text-xs px-3 py-2 rounded-xl shadow-md active:scale-95 transition flex items-center gap-1 min-h-[44px]"
               >
                 <User className="w-3.5 h-3.5" /> Connexion
               </button>
             ) : (
-              <span className="text-xs font-extrabold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-xl">
+              <button
+                onClick={() => setMobileMenuOpen(true)}
+                className="text-xs font-extrabold text-emerald-800 bg-emerald-100 px-2.5 py-2 rounded-xl min-h-[44px] flex items-center cursor-pointer hover:bg-emerald-200 transition"
+              >
                 {currentUser.name.split(' ')[0]}
-              </span>
+              </button>
             )}
 
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-xl text-slate-700 hover:text-orange-600 hover:bg-orange-50/80 border border-slate-200/80 cursor-pointer"
+              className="p-2 rounded-xl text-slate-700 hover:text-emerald-700 hover:bg-emerald-50/80 border border-slate-200/80 cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
               aria-label="Menu principal"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
           </div>
-
         </div>
       </div>
 
       {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="md:hidden bg-white/95 backdrop-blur-2xl border-b border-slate-200/90 px-4 pt-3 pb-6 space-y-3 animate-in slide-in-from-top duration-200 shadow-2xl max-h-[85vh] overflow-y-auto">
-          <div className="p-2 text-xs text-orange-600 font-extrabold border-b border-slate-100 flex items-center justify-between">
-            <span>Menu Mboko Jobs Cameroun</span>
-            {currentUser && (
-              <button onClick={onLogout} className="text-red-600 font-bold flex items-center gap-1">
-                <LogOut className="w-3 h-3" /> Déconnexion
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: -16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -16 }}
+            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+            className="lg:hidden bg-white/95 backdrop-blur-[16px] border-b border-emerald-500/25 px-4 pt-3 pb-6 space-y-3 shadow-2xl max-h-[85vh] overflow-y-auto"
+          >
+            <div className="p-2 text-xs text-slate-600 font-extrabold border-b border-slate-100 flex items-center justify-between">
+              <span>Navigation</span>
+              {currentUser && onLogout && (
+                <button
+                  onClick={onLogout}
+                  className="text-red-600 font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <LogOut className="w-3 h-3" /> Déconnexion
+                </button>
+              )}
+            </div>
+
+            {/* 1. Accueil */}
+            <div className="space-y-1">
+              <button
+                onClick={() => handleNavClick('home')}
+                className={`w-full min-h-[48px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                  activeTab === 'home'
+                    ? 'bg-emerald-600 text-white shadow-md'
+                    : 'text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <Briefcase className="w-4 h-4" />
+                  <span>Accueil</span>
+                </div>
               </button>
-            )}
-          </div>
-           {/* 1. Accueil */}
-          <div className="space-y-1">
-            <button
-              onClick={() => handleNavClick('home')}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
-                activeTab === 'home' ? 'bg-orange-500 text-white shadow-md' : 'text-slate-800 hover:bg-slate-100'
-              }`}
-            >
-              <div className="flex items-center gap-2.5">
-                <Briefcase className="w-4 h-4" /> 
-                <span>Accueil</span>
-              </div>
-            </button>
-          </div>
+            </div>
 
-          {/* 2. Accordion: Opportunités */}
-          <div className="pt-2 border-t border-slate-100 space-y-1">
-            <button
-              onClick={() => setMobileAccordion(mobileAccordion === 'opportunites' ? null : 'opportunites')}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
-                isGroupActive(['annonces-concours', 'admission', 'conseils'])
-                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                  : 'text-slate-800 hover:bg-slate-100'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-orange-500" />
-                <span>Opportunités</span>
-              </div>
-              <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${mobileAccordion === 'opportunites' ? 'rotate-180 text-emerald-600' : ''}`} />
-            </button>
+            {/* 2. Accordion: Offres */}
+            <div className="pt-2 border-t border-slate-100 space-y-1">
+              <button
+                onClick={() =>
+                  setMobileAccordion(mobileAccordion === 'opportunites' ? null : 'opportunites')
+                }
+                className={`w-full min-h-[48px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-black transition-all duration-200 cursor-pointer ${
+                  isGroupActive(['annonces-concours', 'admission', 'conseils'])
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-xs'
+                    : 'text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <Compass className="w-4 h-4 text-emerald-600" />
+                  <span>Offres</span>
+                </div>
+                <ChevronDown
+                  className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                    mobileAccordion === 'opportunites' ? 'rotate-180 text-emerald-600' : ''
+                  }`}
+                />
+              </button>
 
-            <AnimatePresence initial={false}>
-              {mobileAccordion === 'opportunites' && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.25, ease: 'easeInOut' }}
-                  className="overflow-hidden pl-2.5 space-y-1 border-l-2 border-emerald-500/30 my-1"
-                >
-                  <button
-                    onClick={() => handleNavClick('annonces-concours')}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${
-                      activeTab === 'annonces-concours' ? 'bg-orange-500 text-white' : 'text-slate-700 hover:bg-slate-100'
-                    }`}
+              <AnimatePresence initial={false}>
+                {mobileAccordion === 'opportunites' && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                    className="overflow-hidden pl-3 space-y-1.5 border-l-2 border-emerald-500/30 my-1.5"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-orange-400 shrink-0" />
-                    <div>
-                      <div>Annonces d'Emploi</div>
-                      <div className="text-[10px] opacity-80 font-normal">Offres vérifiées PME</div>
-                    </div>
-                  </button>
+                    <button
+                      onClick={() => handleNavClick('annonces-concours')}
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold text-left cursor-pointer ${
+                        activeTab === 'annonces-concours'
+                          ? 'bg-emerald-600 text-white shadow-md'
+                          : 'text-slate-700 hover:bg-slate-100 bg-white/60'
+                      }`}
+                    >
+                      <Briefcase className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <div>
+                        <div className="font-extrabold text-xs">Annonces d'Emploi</div>
+                        <div className="text-[10px] opacity-80 font-normal">Offres vérifiées PME</div>
+                      </div>
+                    </button>
 
-                  <button
-                    onClick={() => handleNavClick('annonces-concours')}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${
-                      activeTab === 'annonces-concours' ? 'bg-emerald-600 text-white' : 'text-slate-700 hover:bg-slate-100'
-                    }`}
+                    <button
+                      onClick={() => handleNavClick('annonces-concours')}
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold text-left cursor-pointer ${
+                        activeTab === 'annonces-concours'
+                          ? 'bg-emerald-600 text-white shadow-md'
+                          : 'text-slate-700 hover:bg-slate-100 bg-white/60'
+                      }`}
+                    >
+                      <Award className="w-4 h-4 text-orange-500 shrink-0" />
+                      <div>
+                        <div className="font-extrabold text-xs">Concours Administratifs</div>
+                        <div className="text-[10px] opacity-80 font-normal">Arrêtés MINFOPRA / ENAM</div>
+                      </div>
+                    </button>
+
+                    <button
+                      onClick={() => handleNavClick('admission')}
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold text-left cursor-pointer ${
+                        activeTab === 'admission'
+                          ? 'bg-emerald-600 text-white shadow-md'
+                          : 'text-slate-700 hover:bg-slate-100 bg-white/60'
+                      }`}
+                    >
+                      <FileCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <div>
+                        <div className="font-extrabold text-xs">Déposer mon CV (Admission)</div>
+                        <div className="text-[10px] opacity-80 font-normal">CVthèque directe</div>
+                      </div>
+                    </button>
+
+                    <button
+                      onClick={() => handleNavClick('conseils')}
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold text-left cursor-pointer ${
+                        activeTab === 'conseils'
+                          ? 'bg-emerald-600 text-white shadow-md'
+                          : 'text-slate-700 hover:bg-slate-100 bg-white/60'
+                      }`}
+                    >
+                      <BookOpen className="w-4 h-4 text-slate-500 shrink-0" />
+                      <div>
+                        <div className="font-extrabold text-xs">Conseils Carrière</div>
+                        <div className="text-[10px] opacity-80 font-normal">Guides & astuces RH</div>
+                      </div>
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* 3. Accordion: Entreprises & PME */}
+            <div className="pt-2 border-t border-slate-100 space-y-1">
+              <button
+                onClick={() => setMobileAccordion(mobileAccordion === 'pme' ? null : 'pme')}
+                className={`w-full min-h-[48px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
+                  isGroupActive(['demandes-entreprises', 'visibilite', 'services', 'evenements'])
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-emerald-600" />
+                  <span>Espace PME & RH</span>
+                </div>
+                <ChevronDown
+                  className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                    mobileAccordion === 'pme' ? 'rotate-180 text-emerald-600' : ''
+                  }`}
+                />
+              </button>
+
+              <AnimatePresence initial={false}>
+                {mobileAccordion === 'pme' && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.25, ease: 'easeInOut' }}
+                    className="overflow-hidden pl-2.5 space-y-1 border-l-2 border-emerald-500/30 my-1"
                   >
-                    <Award className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                    <div>
-                      <div>Concours Administratifs</div>
-                      <div className="text-[10px] opacity-80 font-normal">Arrêtés MINFOPRA / ENAM</div>
-                    </div>
-                  </button>
+                    <button
+                      onClick={() => handleNavClick('demandes-entreprises')}
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${
+                        activeTab === 'demandes-entreprises'
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Building2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <div>
+                        <div>Chercher du personnel</div>
+                        <div className="text-[10px] opacity-80 font-normal">Besoins RH en 2 min</div>
+                      </div>
+                    </button>
 
-                  <button
-                    onClick={() => handleNavClick('admission')}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${
-                      activeTab === 'admission' ? 'bg-emerald-600 text-white' : 'text-slate-700 hover:bg-slate-100'
-                    }`}
+                    <button
+                      onClick={() => handleNavClick('visibilite')}
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${
+                        activeTab === 'visibilite'
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Globe className="w-4 h-4 text-orange-500 shrink-0" />
+                      <div>
+                        <div>Mini-sites Vitrines PME</div>
+                        <div className="text-[10px] opacity-80 font-normal">Présence web locale</div>
+                      </div>
+                    </button>
+
+                    <button
+                      onClick={() => handleNavClick('services')}
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${
+                        activeTab === 'services'
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <ClipboardCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <div>
+                        <div>Nos Services RH</div>
+                        <div className="text-[10px] opacity-80 font-normal">Rédaction & coaching</div>
+                      </div>
+                    </button>
+
+                    <button
+                      onClick={() => handleNavClick('evenements')}
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${
+                        activeTab === 'evenements'
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Calendar className="w-4 h-4 text-slate-500 shrink-0" />
+                      <div>
+                        <div>Événements Pro</div>
+                        <div className="text-[10px] opacity-80 font-normal">Job datings & salons</div>
+                      </div>
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* 4. Accordion: Info & Contact */}
+            <div className="pt-2 border-t border-slate-100 space-y-1">
+              <button
+                onClick={() => setMobileAccordion(mobileAccordion === 'info' ? null : 'info')}
+                className={`w-full min-h-[48px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
+                  isGroupActive(['a-propos', 'contact'])
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <Info className="w-4 h-4 text-slate-500" />
+                  <span>Info & Contact</span>
+                </div>
+                <ChevronDown
+                  className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                    mobileAccordion === 'info' ? 'rotate-180 text-emerald-600' : ''
+                  }`}
+                />
+              </button>
+
+              <AnimatePresence initial={false}>
+                {mobileAccordion === 'info' && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.25, ease: 'easeInOut' }}
+                    className="overflow-hidden pl-2.5 space-y-1 border-l-2 border-emerald-500/30 my-1"
                   >
-                    <FileCheck className="w-3.5 h-3.5 text-orange-500 shrink-0" />
-                    <div>
-                      <div>Déposer mon CV (Admission)</div>
-                      <div className="text-[10px] opacity-80 font-normal">Cvthèque directe</div>
-                    </div>
-                  </button>
+                    <button
+                      onClick={() => handleNavClick('a-propos')}
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${
+                        activeTab === 'a-propos'
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Info className="w-4 h-4 text-slate-500 shrink-0" />
+                      <div>
+                        <div>À propos de nous</div>
+                        <div className="text-[10px] opacity-80 font-normal">Mission & FAQ</div>
+                      </div>
+                    </button>
 
-                  <button
-                    onClick={() => handleNavClick('conseils')}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${
-                      activeTab === 'conseils' ? 'bg-orange-500 text-white' : 'text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <BookOpen className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <div>
-                      <div>Conseils Carrière</div>
-                      <div className="text-[10px] opacity-80 font-normal">Guides & astuces RH</div>
-                    </div>
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* 3. Accordion: Entreprises & PME */}
-          <div className="pt-2 border-t border-slate-100 space-y-1">
-            <button
-              onClick={() => setMobileAccordion(mobileAccordion === 'pme' ? null : 'pme')}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
-                isGroupActive(['demandes-entreprises', 'visibilite', 'services', 'evenements'])
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-800 hover:bg-slate-100'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-emerald-600" />
-                <span>Espace PME & RH</span>
-              </div>
-              <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${mobileAccordion === 'pme' ? 'rotate-180 text-orange-500' : ''}`} />
-            </button>
-
-            <AnimatePresence initial={false}>
-              {mobileAccordion === 'pme' && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.25, ease: 'easeInOut' }}
-                  className="overflow-hidden pl-2.5 space-y-1 border-l-2 border-slate-400/30 my-1"
-                >
-                  <button
-                    onClick={() => handleNavClick('demandes-entreprises')}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${
-                      activeTab === 'demandes-entreprises' ? 'bg-emerald-600 text-white' : 'text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Building2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <div>
-                      <div>Chercher du personnel</div>
-                      <div className="text-[10px] opacity-80 font-normal">Besoins RH en 2 min</div>
-                    </div>
-                  </button>
-
-                  <button
-                    onClick={() => handleNavClick('visibilite')}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${
-                      activeTab === 'visibilite' ? 'bg-orange-500 text-white' : 'text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Globe className="w-3.5 h-3.5 text-orange-500 shrink-0" />
-                    <div>
-                      <div>Mini-sites Vitrines PME</div>
-                      <div className="text-[10px] opacity-80 font-normal">Présence web locale</div>
-                    </div>
-                  </button>
-
-                  <button
-                    onClick={() => handleNavClick('services')}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${
-                      activeTab === 'services' ? 'bg-emerald-600 text-white' : 'text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <div>
-                      <div>Nos Services RH</div>
-                      <div className="text-[10px] opacity-80 font-normal">Rédaction & coaching</div>
-                    </div>
-                  </button>
-
-                  <button
-                    onClick={() => handleNavClick('evenements')}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${
-                      activeTab === 'evenements' ? 'bg-orange-500 text-white' : 'text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    <div>
-                      <div>Événements Pro</div>
-                      <div className="text-[10px] opacity-80 font-normal">Job datings & salons</div>
-                    </div>
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* 4. Accordion: Info & Contact */}
-          <div className="pt-2 border-t border-slate-100 space-y-1">
-            <button
-              onClick={() => setMobileAccordion(mobileAccordion === 'info' ? null : 'info')}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
-                isGroupActive(['a-propos', 'contact'])
-                  ? 'bg-orange-500 text-white'
-                  : 'text-slate-800 hover:bg-slate-100'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <Info className="w-4 h-4 text-slate-500" />
-                <span>Info & Contact</span>
-              </div>
-              <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${mobileAccordion === 'info' ? 'rotate-180 text-orange-200' : ''}`} />
-            </button>
-
-            <AnimatePresence initial={false}>
-              {mobileAccordion === 'info' && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.25, ease: 'easeInOut' }}
-                  className="overflow-hidden pl-2.5 space-y-1 border-l-2 border-orange-400/30 my-1"
-                >
-                  <button
-                    onClick={() => handleNavClick('a-propos')}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${
-                      activeTab === 'a-propos' ? 'bg-orange-500 text-white' : 'text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Info className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    <div>
-                      <div>À propos de nous</div>
-                      <div className="text-[10px] opacity-80 font-normal">Mission & FAQ</div>
-                    </div>
-                  </button>
-
-                  <button
-                    onClick={() => handleNavClick('contact')}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${
-                      activeTab === 'contact' ? 'bg-emerald-600 text-white' : 'text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <PhoneCall className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <div>
-                      <div>Contact & Support</div>
-                      <div className="text-[10px] opacity-80 font-normal">Yaoundé, Douala & WhatsApp</div>
-                    </div>
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
-      )}
+                    <button
+                      onClick={() => handleNavClick('contact')}
+                      className={`w-full min-h-[48px] flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold text-left cursor-pointer ${
+                        activeTab === 'contact'
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <PhoneCall className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <div>
+                        <div>Contact & Support</div>
+                        <div className="text-[10px] opacity-80 font-normal">Yaoundé, Douala & WhatsApp</div>
+                      </div>
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 };

@@ -1,6 +1,6 @@
 {
   "name": "Mboko Jobs Cameroun",
-  "description": "Plateforme et passerelle vers l'emploi au Cameroun : annonces vérifiées, concours administratifs MINFOPRA, dépôt de CV pour PME, mini-sites vitrines et conseils carrière.",
+  "description": "Portail officiel de recrutement et d'emploi au Cameroun : annonces vérifiées, concours administratifs MINFOPRA, dépôt de CV pour PME, mini-sites vitrines et conseils carrière.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

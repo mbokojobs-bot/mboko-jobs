@@ -1,20 +1,48 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
-import { UserProfile } from '../components/AuthModal';
+import type { UserRole, VerificationStatus } from '../types';
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  phone: string;
+  city: string;
+  specialtyOrSector?: string;
+  avatarUrl?: string;
+  verificationStatus?: VerificationStatus | 'unsubmitted';
+  verificationDocUrl?: string;
+  verificationDocName?: string;
+  verificationNote?: string;
+  rccmNumber?: string;
+}
+
+const SUPERADMIN_EMAIL = 'mbokojobs@gmail.com';
 
 interface AuthContextType {
   currentUser: UserProfile | null;
   login: (user: UserProfile) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
   isAuthOpen: boolean;
   openAuth: () => void;
   closeAuth: () => void;
   loading: boolean;
+  getIdToken: () => Promise<string | null>;
+  refreshProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+function isVerifiedSuperAdminEmail(email?: string | null, emailVerified?: boolean): boolean {
+  return Boolean(
+    email &&
+      email.toLowerCase() === SUPERADMIN_EMAIL &&
+      emailVerified === true
+  );
+}
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
@@ -37,43 +65,100 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  const syncUserFromSources = useCallback(async (firebaseUser: typeof auth.currentUser) => {
+    if (!firebaseUser) return;
+
+    try {
+      const idToken = await firebaseUser.getIdToken();
+      const userDocRef = doc(db, 'users', firebaseUser.uid);
+
+      const [userSnap, meRes] = await Promise.all([
+        getDoc(userDocRef).catch(() => null),
+        fetch('/api/company-verification/me', {
+          headers: { Authorization: `Bearer ${idToken}` },
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+      ]);
+
+      const superAdminByToken =
+        isVerifiedSuperAdminEmail(firebaseUser.email, firebaseUser.emailVerified) ||
+        Boolean(meRes?.isSuperAdmin);
+
+      let profile: UserProfile;
+      if (userSnap && userSnap.exists()) {
+        const raw = userSnap.data() as UserProfile;
+        profile = {
+          ...raw,
+          id: firebaseUser.uid,
+          email: raw.email || firebaseUser.email || '',
+          role: superAdminByToken ? 'superadmin' : raw.role || 'candidat',
+        };
+      } else {
+        profile = {
+          id: firebaseUser.uid,
+          name:
+            firebaseUser.displayName ||
+            firebaseUser.email?.split('@')[0] ||
+            'Utilisateur Mboko',
+          email: firebaseUser.email || '',
+          role: superAdminByToken ? 'superadmin' : 'candidat',
+          phone: firebaseUser.phoneNumber || '+237 600000000',
+          city: 'Douala',
+          avatarUrl: firebaseUser.photoURL || '',
+        };
+        setDoc(userDocRef, profile, { merge: true }).catch(() => {});
+      }
+
+      if (meRes?.verification) {
+        profile = {
+          ...profile,
+          verificationStatus: meRes.verification.status,
+          verificationDocUrl: meRes.verification.docUrl,
+          verificationDocName: meRes.verification.docOriginalName,
+          verificationNote: meRes.verification.reviewNote || '',
+          rccmNumber: meRes.verification.rccmNumber || '',
+        };
+      } else if (profile.role === 'entreprise' && !profile.verificationStatus) {
+        profile.verificationStatus = 'unsubmitted';
+      }
+
+      setCurrentUser(profile);
+      localStorage.setItem('mboko_jobs_user', JSON.stringify(profile));
+    } catch (err) {
+      console.warn('Erreur synchronisation profil:', err);
+    }
+  }, []);
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
-        try {
-          const userDocRef = doc(db, 'users', firebaseUser.uid);
-          const userSnap = await getDoc(userDocRef);
-          if (userSnap.exists()) {
-            const profileData = userSnap.data() as UserProfile;
-            setCurrentUser(profileData);
-            localStorage.setItem('mboko_jobs_user', JSON.stringify(profileData));
-          } else {
-            // Fallback profile if Firestore doc doesn't exist yet
-            const defaultProfile: UserProfile = {
-              id: firebaseUser.uid,
-              name: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Utilisateur Mboko',
-              email: firebaseUser.email || '',
-              role: 'candidat',
-              phone: firebaseUser.phoneNumber || '+237 600000000',
-              city: 'Douala',
-              avatarUrl: firebaseUser.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'
-            };
-            setCurrentUser(defaultProfile);
-            localStorage.setItem('mboko_jobs_user', JSON.stringify(defaultProfile));
-            // Try creating document
-            await setDoc(userDocRef, defaultProfile, { merge: true });
-          }
-        } catch (err) {
-          console.warn('Erreur synchronisation profil Firestore:', err);
-        }
+        await syncUserFromSources(firebaseUser);
       } else {
-        // If no Firebase Auth user, keep demo/local user if set, or keep null
+        setCurrentUser(null);
+        localStorage.removeItem('mboko_jobs_user');
       }
       setLoading(false);
     });
 
     return () => unsubscribe();
+  }, [syncUserFromSources]);
+
+  const getIdToken = useCallback(async (): Promise<string | null> => {
+    const user = auth.currentUser;
+    if (!user) return null;
+    try {
+      return await user.getIdToken();
+    } catch {
+      return null;
+    }
   }, []);
+
+  const refreshProfile = useCallback(async () => {
+    if (auth.currentUser) {
+      await syncUserFromSources(auth.currentUser);
+    }
+  }, [syncUserFromSources]);
 
   const login = (user: UserProfile) => {
     localStorage.setItem('mboko_jobs_user', JSON.stringify(user));
@@ -85,7 +170,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await signOut(auth);
     } catch {
-      // Ignore if not logged in via Firebase Auth
+      // Ignore if already signed out
     }
     localStorage.removeItem('mboko_jobs_user');
     setCurrentUser(null);
@@ -95,7 +180,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const closeAuth = () => setIsAuthOpen(false);
 
   return (
-    <AuthContext.Provider value={{ currentUser, login, logout, isAuthOpen, openAuth, closeAuth, loading }}>
+    <AuthContext.Provider
+      value={{
+        currentUser,
+        login,
+        logout,
+        isAuthOpen,
+        openAuth,
+        closeAuth,
+        loading,
+        getIdToken,
+        refreshProfile,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
@@ -108,4 +205,3 @@ export const useAuth = () => {
   }
   return context;
 };
-

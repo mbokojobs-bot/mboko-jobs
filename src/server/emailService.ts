@@ -400,3 +400,73 @@ export async function sendBroadcastNotificationEmail(params: BroadcastNotificati
     `,
   });
 }
+
+export async function sendNewCompanyVerificationEmail(params: {
+  companyName: string;
+  email: string;
+  phone: string;
+  city: string;
+  sector: string;
+  rccmNumber?: string;
+  docOriginalName: string;
+}) {
+  return dispatchEmail({
+    to: ADMIN_EMAIL,
+    replyTo: params.email,
+    subject: `[VALIDATION ENTREPRISE REQUISE] ${params.companyName} (${params.city})`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 620px; margin: 0 auto; border: 1px solid #059669; border-radius: 16px; overflow: hidden; background-color: #ffffff;">
+        <div style="background-color: #0f172a; padding: 20px; color: #ffffff;">
+          <h2 style="margin: 0; font-size: 18px;">Nouvelle Entreprise en Attente de Validation</h2>
+          <p style="margin: 6px 0 0 0; font-size: 12px; color: #34d399;">Tableau de bord Super Administrateur Mboko Jobs</p>
+        </div>
+        <div style="padding: 24px; color: #1e293b; line-height: 1.6; font-size: 14px;">
+          <p><strong>Entreprise :</strong> ${params.companyName}</p>
+          <p><strong>Email :</strong> ${params.email}</p>
+          <p><strong>Téléphone / WhatsApp :</strong> ${params.phone || 'Non renseigné'}</p>
+          <p><strong>Ville :</strong> ${params.city || 'Cameroun'} · <strong>Secteur :</strong> ${params.sector || 'Général'}</p>
+          <p><strong>N° RCCM / NIU :</strong> ${params.rccmNumber || 'Non saisi'}</p>
+          <p><strong>Justificatif importé :</strong> ${params.docOriginalName}</p>
+          <p style="margin-top: 16px; padding: 12px; background-color: #ecfdf5; border-left: 4px solid #059669; border-radius: 6px;">
+            Connectez-vous à votre tableau de bord Super Administrateur pour consulter le justificatif et valider ou refuser ce compte.
+          </p>
+        </div>
+      </div>
+    `,
+  });
+}
+
+export async function sendCompanyVerificationDecisionEmail(params: {
+  companyEmail: string;
+  companyName: string;
+  approved: boolean;
+  note?: string;
+}) {
+  const statusLabel = params.approved ? 'Compte Entreprise Validé' : 'Dossier Entreprise Refusé';
+  const accentColor = params.approved ? '#059669' : '#dc2626';
+  return dispatchEmail({
+    to: params.companyEmail,
+    subject: `[Mboko Jobs] ${statusLabel} — ${params.companyName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid ${accentColor}; border-radius: 16px; overflow: hidden; background-color: #ffffff;">
+        <div style="background-color: ${accentColor}; padding: 22px; color: #ffffff;">
+          <h2 style="margin: 0; font-size: 20px;">${statusLabel}</h2>
+          <p style="margin: 4px 0 0 0; font-size: 13px; opacity: 0.9;">Mboko Jobs Cameroun · Vérification des Recruteurs</p>
+        </div>
+        <div style="padding: 24px; color: #1e293b; line-height: 1.6; font-size: 14px;">
+          <p>Bonjour <strong>${params.companyName}</strong>,</p>
+          ${
+            params.approved
+              ? `<p>Votre justificatif officiel d'entreprise a été vérifié et approuvé par notre administration. Vous pouvez désormais publier vos annonces d'emploi et gérer vos recrutements directement depuis votre Tableau de Bord Entreprise.</p>`
+              : `<p>Après examen de votre dossier, votre demande de validation entreprise n'a pas pu être approuvée en l'état.</p>`
+          }
+          ${
+            params.note
+              ? `<div style="margin: 16px 0; padding: 12px; background-color: #f8fafc; border-left: 4px solid ${accentColor}; border-radius: 6px;"><strong>Note de l'administration :</strong><br/>${params.note}</div>`
+              : ''
+          }
+        </div>
+      </div>
+    `,
+  });
+}

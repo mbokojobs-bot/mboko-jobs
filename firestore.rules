@@ -1,54 +1,397 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Reusable Security Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'mbokojobs@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isApprovedCompany(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)) &&
+        get(/databases/$(database)/documents/users/$(uid)).data.role == 'entreprise' &&
+        get(/databases/$(database)/documents/users/$(uid)).data.verificationStatus == 'approved';
+    }
+
+    // Validation Blueprints
+    function isValidTestConnection(data) {
+      return data.keys().hasAll(['status', 'timestamp', 'platform']) &&
+        data.keys().hasOnly(['status', 'timestamp', 'platform']) &&
+        data.status is string && data.status.size() <= 40 &&
+        data.timestamp is string && data.timestamp.size() <= 60 &&
+        data.platform is string && data.platform.size() <= 80;
+    }
+
+    function isValidUserPayload(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'role']) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'name', 'email', 'role', 'phone', 'city',
+          'specialtyOrSector', 'avatarUrl', 'rccmNumber',
+          'verificationStatus', 'verificationDocUrl', 'verificationDocName',
+          'verificationNote', 'createdAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        data.role in ['candidat', 'entreprise', 'superadmin'] &&
+        (!('uid' in data) || (data.uid is string && data.uid.size() <= 128)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 100)) &&
+        (!('specialtyOrSector' in data) || (data.specialtyOrSector is string && data.specialtyOrSector.size() <= 180)) &&
+        (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 600)) &&
+        (!('rccmNumber' in data) || (data.rccmNumber is string && data.rccmNumber.size() <= 120)) &&
+        (!('verificationStatus' in data) || data.verificationStatus in ['unsubmitted', 'pending', 'approved', 'rejected']) &&
+        (!('verificationDocUrl' in data) || (data.verificationDocUrl is string && data.verificationDocUrl.size() <= 600)) &&
+        (!('verificationDocName' in data) || (data.verificationDocName is string && data.verificationDocName.size() <= 255)) &&
+        (!('verificationNote' in data) || (data.verificationNote is string && data.verificationNote.size() <= 600)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidApplication(data) {
+      return data.keys().hasAll(['fullName', 'email', 'phone']) &&
+        data.keys().hasOnly([
+          'fullName', 'email', 'phone', 'cityCountry', 'domain',
+          'educationLevel', 'experienceLevel', 'contractType',
+          'message', 'cvFileName', 'coverLetterName', 'status', 'userId', 'createdAt'
+        ]) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 160 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        data.phone is string && data.phone.size() >= 4 && data.phone.size() <= 40 &&
+        (!('cityCountry' in data) || (data.cityCountry is string && data.cityCountry.size() <= 120)) &&
+        (!('domain' in data) || (data.domain is string && data.domain.size() <= 160)) &&
+        (!('educationLevel' in data) || (data.educationLevel is string && data.educationLevel.size() <= 120)) &&
+        (!('experienceLevel' in data) || (data.experienceLevel is string && data.experienceLevel.size() <= 120)) &&
+        (!('contractType' in data) || (data.contractType is string && data.contractType.size() <= 60)) &&
+        (!('message' in data) || (data.message is string && data.message.size() <= 3000)) &&
+        (!('cvFileName' in data) || (data.cvFileName is string && data.cvFileName.size() <= 255)) &&
+        (!('coverLetterName' in data) || (data.coverLetterName is string && data.coverLetterName.size() <= 255)) &&
+        (!('status' in data) || (data.status is string && data.status.size() <= 60)) &&
+        (!('userId' in data) || (data.userId is string && data.userId == request.auth.uid)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidEmployerRequest(data) {
+      return data.keys().hasAll(['companyName', 'contactPerson', 'phoneWhatsApp']) &&
+        data.keys().hasOnly([
+          'companyName', 'contactPerson', 'phoneWhatsApp', 'email',
+          'location', 'needType', 'jobTitle', 'requiredSkills',
+          'yearsExperience', 'positionsCount', 'startDate', 'salaryBudget',
+          'descFileName', 'status', 'userId', 'createdAt'
+        ]) &&
+        data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 160 &&
+        data.contactPerson is string && data.contactPerson.size() >= 2 && data.contactPerson.size() <= 160 &&
+        data.phoneWhatsApp is string && data.phoneWhatsApp.size() >= 4 && data.phoneWhatsApp.size() <= 40 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 180)) &&
+        (!('location' in data) || (data.location is string && data.location.size() <= 120)) &&
+        (!('needType' in data) || (data.needType is string && data.needType.size() <= 120)) &&
+        (!('jobTitle' in data) || (data.jobTitle is string && data.jobTitle.size() <= 180)) &&
+        (!('requiredSkills' in data) || (data.requiredSkills is string && data.requiredSkills.size() <= 2000)) &&
+        (!('yearsExperience' in data) || (data.yearsExperience is string && data.yearsExperience.size() <= 80)) &&
+        (!('positionsCount' in data) || data.positionsCount is number) &&
+        (!('startDate' in data) || (data.startDate is string && data.startDate.size() <= 80)) &&
+        (!('salaryBudget' in data) || (data.salaryBudget is string && data.salaryBudget.size() <= 120)) &&
+        (!('descFileName' in data) || (data.descFileName is string && data.descFileName.size() <= 255)) &&
+        (!('status' in data) || (data.status is string && data.status.size() <= 60)) &&
+        (!('userId' in data) || (data.userId is string && data.userId == request.auth.uid)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'message']) &&
+        data.keys().hasOnly(['name', 'email', 'phone', 'subject', 'message', 'status', 'createdAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 160 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        data.message is string && data.message.size() >= 2 && data.message.size() <= 4000 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('subject' in data) || (data.subject is string && data.subject.size() <= 180)) &&
+        (!('status' in data) || (data.status is string && data.status.size() <= 60)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidEventRegistration(data) {
+      return data.keys().hasAll(['eventId', 'fullName', 'phone']) &&
+        data.keys().hasOnly(['eventId', 'eventTitle', 'fullName', 'email', 'phone', 'city', 'status', 'createdAt']) &&
+        data.eventId is string && data.eventId.size() >= 1 && data.eventId.size() <= 128 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 160 &&
+        data.phone is string && data.phone.size() >= 4 && data.phone.size() <= 40 &&
+        (!('eventTitle' in data) || (data.eventTitle is string && data.eventTitle.size() <= 200)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 180)) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 100)) &&
+        (!('status' in data) || (data.status is string && data.status.size() <= 60)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidEventProposal(data) {
+      return data.keys().hasAll(['companyName', 'contactPerson', 'phoneWhatsApp']) &&
+        data.keys().hasOnly([
+          'companyName', 'contactPerson', 'phoneWhatsApp', 'email',
+          'eventTitle', 'category', 'city', 'expectedDate', 'description',
+          'status', 'createdAt'
+        ]) &&
+        data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 160 &&
+        data.contactPerson is string && data.contactPerson.size() >= 2 && data.contactPerson.size() <= 160 &&
+        data.phoneWhatsApp is string && data.phoneWhatsApp.size() >= 4 && data.phoneWhatsApp.size() <= 40 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 180)) &&
+        (!('eventTitle' in data) || (data.eventTitle is string && data.eventTitle.size() <= 200)) &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 100)) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 100)) &&
+        (!('expectedDate' in data) || (data.expectedDate is string && data.expectedDate.size() <= 80)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 3000)) &&
+        (!('status' in data) || (data.status is string && data.status.size() <= 60)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidServiceOrder(data) {
+      return data.keys().hasAll(['fullName', 'phone']) &&
+        data.keys().hasOnly(['serviceId', 'serviceTitle', 'fullName', 'email', 'phone', 'notes', 'status', 'createdAt']) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 160 &&
+        data.phone is string && data.phone.size() >= 4 && data.phone.size() <= 40 &&
+        (!('serviceId' in data) || (data.serviceId is string && data.serviceId.size() <= 128)) &&
+        (!('serviceTitle' in data) || (data.serviceTitle is string && data.serviceTitle.size() <= 200)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 180)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
+        (!('status' in data) || (data.status is string && data.status.size() <= 60)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidMiniSite(data) {
+      return data.keys().hasAll(['companyName', 'slug', 'phone', 'email']) &&
+        data.keys().hasOnly([
+          'ownerUid', 'companyName', 'slug', 'domain', 'city', 'location',
+          'description', 'phone', 'whatsApp', 'email', 'logoUrl', 'photos',
+          'services', 'isVerified', 'createdAt'
+        ]) &&
+        data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 160 &&
+        data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 160 &&
+        data.phone is string && data.phone.size() >= 4 && data.phone.size() <= 40 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        (!('domain' in data) || (data.domain is string && data.domain.size() <= 160)) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 100)) &&
+        (!('location' in data) || (data.location is string && data.location.size() <= 160)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 3000)) &&
+        (!('whatsApp' in data) || (data.whatsApp is string && data.whatsApp.size() <= 40)) &&
+        (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 600)) &&
+        (!('photos' in data) || (data.photos is list && data.photos.size() <= 8)) &&
+        (!('services' in data) || (data.services is list && data.services.size() <= 12)) &&
+        (!('isVerified' in data) || data.isVerified is bool) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidOpportunity(data) {
+      return data.keys().hasAll(['title', 'organization', 'type', 'location']) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'title', 'organization', 'type', 'sector', 'location',
+          'deadline', 'publishedAt', 'contractType', 'salaryOrStipend',
+          'degreeRequired', 'description', 'requirements', 'whatsAppContact',
+          'officialDocUrl', 'isHot', 'status', 'isVerifiedCompany',
+          'authorEmail', 'createdAt'
+        ]) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 200 &&
+        data.organization is string && data.organization.size() >= 2 && data.organization.size() <= 180 &&
+        data.type in ['Emploi', 'Stage', 'Concours', 'Bourse'] &&
+        data.location is string && data.location.size() >= 2 && data.location.size() <= 140 &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        (!('sector' in data) || (data.sector is string && data.sector.size() <= 140)) &&
+        (!('deadline' in data) || (data.deadline is string && data.deadline.size() <= 100)) &&
+        (!('publishedAt' in data) || (data.publishedAt is string && data.publishedAt.size() <= 80)) &&
+        (!('contractType' in data) || (data.contractType is string && data.contractType.size() <= 80)) &&
+        (!('salaryOrStipend' in data) || (data.salaryOrStipend is string && data.salaryOrStipend.size() <= 140)) &&
+        (!('degreeRequired' in data) || (data.degreeRequired is string && data.degreeRequired.size() <= 160)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 5000)) &&
+        (!('requirements' in data) || (data.requirements is list && data.requirements.size() <= 20 && (data.requirements.size() == 0 || data.requirements[0] is string))) &&
+        (!('whatsAppContact' in data) || (data.whatsAppContact is string && data.whatsAppContact.size() <= 40)) &&
+        (!('officialDocUrl' in data) || (data.officialDocUrl is string && data.officialDocUrl.size() <= 600)) &&
+        (!('isHot' in data) || data.isHot is bool) &&
+        (!('status' in data) || data.status in ['active', 'paused']) &&
+        (!('isVerifiedCompany' in data) || data.isVerifiedCompany is bool) &&
+        (!('authorEmail' in data) || (data.authorEmail is string && data.authorEmail.size() <= 180)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    // Health check endpoint used on boot
     match /test/connection {
-      allow read, write: if true;
+      allow get: if true;
+      allow create, update: if isValidTestConnection(incoming());
     }
+
+    // SuperAdmin marker collection
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list, write: if false;
+    }
+
+    // User Profiles (PII Isolated, Anti-Privilege-Escalation)
     match /users/{userId} {
-      allow read: if true;
-      allow write: if request.auth != null && request.auth.uid == userId;
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUserPayload(incoming()) && (
+        isAdmin() || (
+          incoming().id == request.auth.uid &&
+          incoming().role in ['candidat', 'entreprise'] &&
+          (!('verificationStatus' in incoming()) || incoming().verificationStatus in ['unsubmitted', 'pending'])
+        )
+      );
+      allow update: if isValidId(userId) && isValidUserPayload(incoming()) && (
+        isAdmin() || (
+          isOwner(userId) &&
+          incoming().id == existing().id &&
+          incoming().role == existing().role &&
+          (!('verificationStatus' in incoming()) || incoming().verificationStatus == existing().verificationStatus) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'phone', 'city', 'specialtyOrSector', 'avatarUrl',
+            'rccmNumber', 'verificationDocUrl', 'verificationDocName'
+          ])
+        )
+      );
+      allow delete: if isValidId(userId) && isAdmin();
     }
+
+    // Company Verification Dossiers (Managed by Backend + SuperAdmin)
+    match /company_verifications/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Candidate Applications (PII Protected)
     match /applications/{applicationId} {
-      allow read: if true;
-      allow create: if true;
-      allow update, delete: if request.auth != null;
+      allow get: if isValidId(applicationId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(applicationId) && isSignedIn() && isValidApplication(incoming());
+      allow update, delete: if isValidId(applicationId) && isAdmin();
     }
+
+    // Employer Hiring Requests (PII Protected)
     match /employer_requests/{requestId} {
-      allow read: if true;
-      allow create: if true;
-      allow update, delete: if request.auth != null;
+      allow get: if isValidId(requestId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(requestId) && isSignedIn() && isValidEmployerRequest(incoming());
+      allow update, delete: if isValidId(requestId) && isAdmin();
     }
+
+    // Contact Messages (PII Protected)
     match /contact_messages/{messageId} {
-      allow read: if true;
-      allow create: if true;
-      allow update, delete: if request.auth != null;
+      allow get: if isValidId(messageId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(messageId) && isValidContactMessage(incoming());
+      allow update, delete: if isValidId(messageId) && isAdmin();
     }
+
+    // Event Registrations (PII Protected)
     match /event_registrations/{registrationId} {
-      allow read: if true;
-      allow create: if true;
-      allow update, delete: if request.auth != null;
+      allow get: if isValidId(registrationId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(registrationId) && isValidEventRegistration(incoming());
+      allow update, delete: if isValidId(registrationId) && isAdmin();
     }
+
+    // Event Proposals (PII Protected)
     match /event_proposals/{proposalId} {
-      allow read: if true;
-      allow create: if true;
-      allow update, delete: if request.auth != null;
+      allow get: if isValidId(proposalId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(proposalId) && isValidEventProposal(incoming());
+      allow update, delete: if isValidId(proposalId) && isAdmin();
     }
+
+    // HR Service Orders (PII Protected)
     match /service_orders/{orderId} {
-      allow read: if true;
-      allow create: if true;
-      allow update, delete: if request.auth != null;
+      allow get: if isValidId(orderId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(orderId) && isValidServiceOrder(incoming());
+      allow update, delete: if isValidId(orderId) && isAdmin();
     }
+
+    // Verified Company Mini-Sites (Public Read, Authenticated Owner/Admin Write)
     match /companyMiniSites/{siteId} {
-      allow read: if true;
-      allow write: if true;
+      allow get: if isValidId(siteId);
+      allow list: if existing().companyName is string;
+      allow create: if isValidId(siteId) && isSignedIn() && isValidMiniSite(incoming()) && (
+        isAdmin() || (
+          isVerifiedUser() &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().isVerified == false
+        )
+      );
+      allow update: if isValidId(siteId) && isValidMiniSite(incoming()) && (
+        isAdmin() || (
+          isVerifiedUser() &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().isVerified == existing().isVerified &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'companyName', 'domain', 'city', 'location', 'description',
+            'phone', 'whatsApp', 'email', 'logoUrl', 'photos', 'services'
+          ])
+        )
+      );
+      allow delete: if isValidId(siteId) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
     }
+
+    // Job Opportunities & Concours (Public Read, Gated to SuperAdmin or Approved Entreprises)
     match /opportunities/{opportunityId} {
-      allow read: if true;
-      allow write: if true;
+      allow get: if isValidId(opportunityId);
+      allow list: if existing().title is string;
+      allow create: if isValidId(opportunityId) && isSignedIn() && isValidOpportunity(incoming()) && (
+        isAdmin() || (
+          isApprovedCompany(request.auth.uid) &&
+          incoming().ownerUid == request.auth.uid
+        )
+      );
+      allow update: if isValidId(opportunityId) && isValidOpportunity(incoming()) && (
+        isAdmin() || (
+          isApprovedCompany(request.auth.uid) &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'organization', 'type', 'sector', 'location',
+            'deadline', 'contractType', 'salaryOrStipend', 'degreeRequired',
+            'description', 'requirements', 'whatsAppContact', 'status', 'isHot'
+          ])
+        )
+      );
+      allow delete: if isValidId(opportunityId) && (
+        isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid)
+      );
     }
+
+    // Direct Announcements (Public Read, Admin Write Only)
     match /annonces_et_evenements/{id} {
-      allow read: if true;
-      allow write: if true;
+      allow get: if isValidId(id);
+      allow list: if existing().title is string;
+      allow create, update, delete: if isValidId(id) && isAdmin();
     }
   }
 }

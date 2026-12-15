@@ -1,14 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { 
-  ArrowLeft, 
-  Clock, 
-  User, 
-  Award 
-} from 'lucide-react';
+import { ArrowLeft, Clock, User, Award } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Article } from '../types';
 import { safeFetchJson } from '../lib/api';
 import { useSEO } from '../hooks/useSEO';
+import officeTeamImg from '../assets/images/cameroon_office_team_1797261938820.jpg';
 
 interface ConseilsDetailProps {
   slug: string;
@@ -20,16 +16,21 @@ export const ConseilsDetail: React.FC<ConseilsDetailProps> = ({ slug, onBack, se
   const [article, setArticle] = useState<Article | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useSEO(`article-${slug}`, article ? {
-    title: `${article.title} | Conseils Carrière Mboko Jobs`,
-    description: article.excerpt || article.content.substring(0, 160),
-    ogImage: article.imageUrl,
-    canonicalUrl: window.location.href
-  } : undefined);
+  useSEO(
+    `article-${slug}`,
+    article
+      ? {
+          title: `${article.title} | Conseils Carrière Mboko Jobs`,
+          description: article.summary || article.content.substring(0, 160),
+          ogImage: article.imageUrl || officeTeamImg,
+          canonicalUrl: window.location.href,
+        }
+      : undefined
+  );
 
   useEffect(() => {
     safeFetchJson(`/api/conseils/${slug}`)
-      .then(data => {
+      .then((data) => {
         if (data?.success) setArticle(data.article);
       })
       .finally(() => setLoading(false));
@@ -38,7 +39,7 @@ export const ConseilsDetail: React.FC<ConseilsDetailProps> = ({ slug, onBack, se
   if (loading) {
     return (
       <div className="py-20 text-center text-slate-500 space-y-3">
-        <div className="w-8 h-8 border-2 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
+        <div className="w-8 h-8 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
         <p className="text-xs font-mono font-medium">Chargement de l'article...</p>
       </div>
     );
@@ -48,7 +49,10 @@ export const ConseilsDetail: React.FC<ConseilsDetailProps> = ({ slug, onBack, se
     return (
       <div className="py-16 text-center space-y-4">
         <h2 className="text-xl font-bold text-slate-900">Article non trouvé</h2>
-        <button onClick={onBack} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200">
+        <button
+          onClick={onBack}
+          className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200 cursor-pointer"
+        >
           Retour aux conseils
         </button>
       </div>
@@ -56,29 +60,29 @@ export const ConseilsDetail: React.FC<ConseilsDetailProps> = ({ slug, onBack, se
   }
 
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0, y: 15 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4 }}
-      className="max-w-3xl mx-auto space-y-8 pb-12"
+      className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-8 pb-12"
     >
-      
       <button
         onClick={onBack}
         className="inline-flex items-center gap-2 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs border border-slate-200 transition cursor-pointer"
       >
-        <ArrowLeft className="w-4 h-4 text-orange-500" />
+        <ArrowLeft className="w-4 h-4 text-emerald-600" />
         <span>Retour aux conseils carrière</span>
       </button>
 
-      <div className="bg-white/90 backdrop-blur-md border border-slate-200/90 rounded-3xl p-6 sm:p-10 space-y-6 shadow-xl shadow-slate-200/50">
-        
+      <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-3xl p-6 sm:p-10 space-y-6 shadow-xl shadow-slate-200/50">
         <div className="space-y-3 border-b border-slate-100 pb-6">
           <div className="flex items-center gap-3 text-xs text-slate-500 font-medium">
-            <span className="px-3 py-1 rounded-full bg-orange-100 text-orange-700 font-bold border border-orange-200">
+            <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold border border-emerald-200">
               {article.category}
             </span>
-            <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-slate-400" /> {article.readTime}</span>
+            <span className="flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5 text-slate-400" /> {article.readTime}
+            </span>
             <span>•</span>
             <span>{article.publishedAt}</span>
           </div>
@@ -93,17 +97,23 @@ export const ConseilsDetail: React.FC<ConseilsDetailProps> = ({ slug, onBack, se
           </div>
         </div>
 
-        <img src={article.imageUrl} alt={article.title} className="w-full h-64 object-cover rounded-2xl border border-slate-100 shadow-md" />
+        <img
+          src={article.imageUrl || officeTeamImg}
+          alt={article.title}
+          onError={(e) => {
+            (e.currentTarget as HTMLImageElement).src = officeTeamImg;
+          }}
+          className="w-full h-64 object-cover rounded-2xl border border-slate-100 shadow-md"
+        />
 
-        <div 
+        <div
           className="prose text-slate-700 text-sm leading-relaxed space-y-4 font-normal"
           dangerouslySetInnerHTML={{ __html: article.content }}
         ></div>
 
-        {/* Action Bottom Banner */}
-        <div className="p-6 bg-gradient-to-r from-orange-50 via-white to-emerald-50 border border-orange-200 rounded-2xl space-y-4 mt-8 shadow-md">
+        <div className="p-6 bg-gradient-to-r from-emerald-50 via-white to-teal-50 border border-emerald-200 rounded-2xl space-y-4 mt-8 shadow-md">
           <div className="flex items-center gap-2 text-slate-900 font-extrabold text-sm">
-            <Award className="w-4 h-4 text-orange-500" />
+            <Award className="w-4 h-4 text-emerald-600" />
             Besoin d'un coup de pouce professionnel ?
           </div>
           <p className="text-xs text-slate-600 font-medium">
@@ -112,7 +122,7 @@ export const ConseilsDetail: React.FC<ConseilsDetailProps> = ({ slug, onBack, se
           <div className="flex flex-wrap gap-2">
             <button
               onClick={() => setActiveTab('services')}
-              className="px-4 py-2 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-extrabold rounded-xl text-xs shadow-md shadow-orange-500/20 transition cursor-pointer"
+              className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold rounded-xl text-xs shadow-md shadow-emerald-600/20 transition cursor-pointer"
             >
               Rédiger mon CV
             </button>
@@ -124,10 +134,7 @@ export const ConseilsDetail: React.FC<ConseilsDetailProps> = ({ slug, onBack, se
             </button>
           </div>
         </div>
-
       </div>
-
     </motion.div>
   );
 };
-

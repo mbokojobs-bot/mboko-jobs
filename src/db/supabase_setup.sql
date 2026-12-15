@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS opportunities (
     title VARCHAR(255) NOT NULL,
     organization VARCHAR(255) NOT NULL,
     type VARCHAR(50) NOT NULL,
+    sector VARCHAR(150),
     location VARCHAR(255) NOT NULL,
     deadline VARCHAR(100),
     contract_type VARCHAR(100),
@@ -77,6 +78,8 @@ CREATE TABLE IF NOT EXISTS opportunities (
     author_email VARCHAR(255),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS sector VARCHAR(150);
 
 CREATE TABLE IF NOT EXISTS event_registrations (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -139,3 +142,37 @@ CREATE TABLE IF NOT EXISTS alert_subscribers (
     email VARCHAR(255) UNIQUE NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS company_verifications (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    uid VARCHAR(128) UNIQUE NOT NULL,
+    company_name VARCHAR(255) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    phone VARCHAR(60),
+    city VARCHAR(120),
+    sector VARCHAR(150),
+    rccm_number VARCHAR(120),
+    doc_filename VARCHAR(255) NOT NULL,
+    doc_original_name VARCHAR(255) NOT NULL,
+    doc_mime_type VARCHAR(120) NOT NULL,
+    doc_url TEXT NOT NULL,
+    status VARCHAR(30) DEFAULT 'pending',
+    review_note TEXT,
+    submitted_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at TIMESTAMP WITH TIME ZONE,
+    reviewed_by VARCHAR(255)
+);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    endpoint TEXT UNIQUE NOT NULL,
+    p256dh TEXT NOT NULL,
+    auth_key TEXT NOT NULL,
+    user_uid VARCHAR(128),
+    user_email VARCHAR(255),
+    user_role VARCHAR(40) DEFAULT 'candidat',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS owner_uid VARCHAR(128);
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'active';

@@ -1,15 +1,14 @@
 import React from 'react';
 import logoImg from '../assets/images/mboko_jobs_logo_1785221201633.jpg';
-import { 
-  Briefcase, 
-  Mail, 
-  MapPin, 
-  MessageSquare, 
-  Facebook, 
-  Video, 
-  Youtube, 
+import {
+  Mail,
+  MapPin,
+  MessageSquare,
+  Facebook,
+  Video,
+  Youtube,
   ShieldCheck,
-  ChevronRight
+  ChevronRight,
 } from 'lucide-react';
 
 interface FooterProps {
@@ -24,20 +23,19 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
 
   return (
     <footer className="bg-slate-50 text-slate-700 border-t border-slate-200/80 pt-16 pb-12 relative overflow-hidden">
-      {/* Decorative Glow background */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3/4 h-32 bg-gradient-to-r from-orange-500/5 via-emerald-500/5 to-orange-500/5 blur-3xl rounded-full pointer-events-none"></div>
+      {/* Subtle emerald top glow */}
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3/4 h-32 bg-gradient-to-r from-emerald-500/5 via-teal-500/10 to-emerald-500/5 blur-3xl rounded-full pointer-events-none" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 mb-12">
-          
           {/* Col 1: Brand & Baseline */}
           <div>
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-11 h-11 rounded-full overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-600 via-emerald-400 to-emerald-800 shadow-md shadow-emerald-500/25">
-                <img 
-                  src={logoImg} 
-                  alt="Mboko Jobs Logo" 
-                  className="w-full h-full object-cover rounded-full" 
+              <div className="w-11 h-11 rounded-full overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-600 via-emerald-500 to-emerald-800 shadow-md shadow-emerald-500/20">
+                <img
+                  src={logoImg}
+                  alt="Mboko Jobs Logo"
+                  className="w-full h-full object-cover rounded-full"
                 />
               </div>
               <div>
@@ -53,29 +51,29 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
               La plateforme de référence pour l'emploi et le recrutement au Cameroun. Accompagnement RH, visibilité PME et opportunités professionnelles vérifiées.
             </p>
             <div className="flex items-center gap-3">
-              <a 
-                href="https://facebook.com" 
-                target="_blank" 
-                rel="noreferrer" 
-                className="w-9 h-9 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-slate-600 hover:text-orange-600 hover:border-orange-300 transition"
+              <a
+                href="https://facebook.com"
+                target="_blank"
+                rel="noreferrer"
+                className="w-9 h-9 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-slate-600 hover:text-emerald-600 hover:border-emerald-300 transition"
                 aria-label="Facebook Mboko Jobs"
               >
                 <Facebook className="w-4 h-4" />
               </a>
-              <a 
-                href="https://tiktok.com" 
-                target="_blank" 
-                rel="noreferrer" 
+              <a
+                href="https://tiktok.com"
+                target="_blank"
+                rel="noreferrer"
                 className="w-9 h-9 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-slate-600 hover:text-emerald-600 hover:border-emerald-300 transition"
                 aria-label="TikTok Mboko Jobs"
               >
                 <Video className="w-4 h-4" />
               </a>
-              <a 
-                href="https://youtube.com" 
-                target="_blank" 
-                rel="noreferrer" 
-                className="w-9 h-9 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-slate-600 hover:text-orange-600 hover:border-orange-300 transition"
+              <a
+                href="https://youtube.com"
+                target="_blank"
+                rel="noreferrer"
+                className="w-9 h-9 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-slate-600 hover:text-emerald-600 hover:border-emerald-300 transition"
                 aria-label="YouTube Mboko Jobs"
               >
                 <Youtube className="w-4 h-4" />
@@ -85,34 +83,48 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
 
           {/* Col 2: Fast Navigation */}
           <div>
-            <h3 className="text-slate-900 font-bold text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-orange-500"></span>
+            <h3 className="text-slate-900 font-bold text-sm uppercase tracking-wider mb-4">
               Navigation Rapide
             </h3>
             <ul className="space-y-2.5 text-xs font-medium">
               <li>
-                <button onClick={() => handleNav('home')} className="hover:text-orange-600 transition flex items-center gap-1.5 text-slate-600">
+                <button
+                  onClick={() => handleNav('home')}
+                  className="hover:text-emerald-700 transition flex items-center gap-1.5 text-slate-600 cursor-pointer"
+                >
                   <ChevronRight className="w-3 h-3 text-emerald-600" /> Accueil
                 </button>
               </li>
               <li>
-                <button onClick={() => handleNav('admission')} className="hover:text-orange-600 transition flex items-center gap-1.5 text-orange-600 font-bold">
-                  <ChevronRight className="w-3 h-3 text-orange-500" /> Admission (Dépôt de CV)
+                <button
+                  onClick={() => handleNav('annonces-concours')}
+                  className="hover:text-emerald-700 transition flex items-center gap-1.5 text-slate-600 cursor-pointer"
+                >
+                  <ChevronRight className="w-3 h-3 text-emerald-600" /> Offres d'Emploi & Concours
                 </button>
               </li>
               <li>
-                <button onClick={() => handleNav('demandes-entreprises')} className="hover:text-orange-600 transition flex items-center gap-1.5 text-slate-600">
+                <button
+                  onClick={() => handleNav('admission')}
+                  className="hover:text-emerald-800 transition flex items-center gap-1.5 text-emerald-700 font-bold cursor-pointer"
+                >
+                  <ChevronRight className="w-3 h-3 text-emerald-600" /> Admission (Dépôt de CV)
+                </button>
+              </li>
+              <li>
+                <button
+                  onClick={() => handleNav('demandes-entreprises')}
+                  className="hover:text-emerald-700 transition flex items-center gap-1.5 text-slate-600 cursor-pointer"
+                >
                   <ChevronRight className="w-3 h-3 text-emerald-600" /> Demandes Recrutement / Stages
                 </button>
               </li>
               <li>
-                <button onClick={() => handleNav('visibilite')} className="hover:text-orange-600 transition flex items-center gap-1.5 text-slate-600">
+                <button
+                  onClick={() => handleNav('visibilite')}
+                  className="hover:text-emerald-700 transition flex items-center gap-1.5 text-slate-600 cursor-pointer"
+                >
                   <ChevronRight className="w-3 h-3 text-emerald-600" /> Visibilité (Mini-sites PME)
-                </button>
-              </li>
-              <li>
-                <button onClick={() => handleNav('evenements')} className="hover:text-orange-600 transition flex items-center gap-1.5 text-slate-600">
-                  <ChevronRight className="w-3 h-3 text-emerald-600" /> Événements Recrutement
                 </button>
               </li>
             </ul>
@@ -120,34 +132,48 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
 
           {/* Col 3: Services & Career Tips */}
           <div>
-            <h3 className="text-slate-900 font-bold text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <h3 className="text-slate-900 font-bold text-sm uppercase tracking-wider mb-4">
               Services & Carrière
             </h3>
             <ul className="space-y-2.5 text-xs font-medium text-slate-600">
               <li>
-                <button onClick={() => handleNav('services')} className="hover:text-emerald-700 transition flex items-center gap-1.5">
-                  <ChevronRight className="w-3 h-3 text-orange-500" /> Rédaction Professionnelle de CV
+                <button
+                  onClick={() => handleNav('services')}
+                  className="hover:text-emerald-700 transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ChevronRight className="w-3 h-3 text-emerald-600" /> Rédaction Professionnelle de CV
                 </button>
               </li>
               <li>
-                <button onClick={() => handleNav('services')} className="hover:text-emerald-700 transition flex items-center gap-1.5">
-                  <ChevronRight className="w-3 h-3 text-orange-500" /> Lettres de Motivation
+                <button
+                  onClick={() => handleNav('services')}
+                  className="hover:text-emerald-700 transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ChevronRight className="w-3 h-3 text-emerald-600" /> Lettres de Motivation
                 </button>
               </li>
               <li>
-                <button onClick={() => handleNav('services')} className="hover:text-emerald-700 transition flex items-center gap-1.5">
-                  <ChevronRight className="w-3 h-3 text-orange-500" /> Coaching Entretien
+                <button
+                  onClick={() => handleNav('services')}
+                  className="hover:text-emerald-700 transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ChevronRight className="w-3 h-3 text-emerald-600" /> Coaching Entretien
                 </button>
               </li>
               <li>
-                <button onClick={() => handleNav('conseils')} className="hover:text-emerald-700 transition flex items-center gap-1.5">
-                  <ChevronRight className="w-3 h-3 text-orange-500" /> Articles & Conseils Pratiques
+                <button
+                  onClick={() => handleNav('conseils')}
+                  className="hover:text-emerald-700 transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ChevronRight className="w-3 h-3 text-emerald-600" /> Articles & Conseils Pratiques
                 </button>
               </li>
               <li>
-                <button onClick={() => handleNav('a-propos')} className="hover:text-emerald-700 transition flex items-center gap-1.5">
-                  <ChevronRight className="w-3 h-3 text-orange-500" /> Notre Ambition RH
+                <button
+                  onClick={() => handleNav('evenements')}
+                  className="hover:text-emerald-700 transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ChevronRight className="w-3 h-3 text-emerald-600" /> Événements Recrutement
                 </button>
               </li>
             </ul>
@@ -155,27 +181,30 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
 
           {/* Col 4: Contact & Support Info */}
           <div>
-            <h3 className="text-slate-900 font-bold text-sm uppercase tracking-wider mb-4 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-orange-500"></span>
+            <h3 className="text-slate-900 font-bold text-sm uppercase tracking-wider mb-4">
               Contact & Support
             </h3>
             <div className="space-y-3 text-xs text-slate-600">
-              <a 
-                href="https://wa.me/12896301143" 
-                target="_blank" 
+              <a
+                href="https://wa.me/12896301143"
+                target="_blank"
                 rel="noreferrer"
-                className="flex items-start gap-2.5 p-3 rounded-2xl bg-white border border-slate-200/90 shadow-sm hover:border-orange-300 transition group"
+                className="flex items-start gap-2.5 p-3 rounded-2xl bg-white border border-slate-200/90 shadow-sm hover:border-emerald-400 transition group"
               >
                 <MessageSquare className="w-4 h-4 text-emerald-600 mt-0.5" />
                 <div>
-                  <div className="font-bold text-slate-900 group-hover:text-orange-600">Service Client WhatsApp</div>
-                  <div className="text-orange-600 font-mono text-[11px] font-bold">+1 (289) 630 1143</div>
+                  <div className="font-bold text-slate-900 group-hover:text-emerald-700">
+                    Service Client WhatsApp
+                  </div>
+                  <div className="text-emerald-700 font-mono text-[11px] font-bold">
+                    +1 (289) 630 1143
+                  </div>
                 </div>
               </a>
 
-              <a 
-                href="mailto:mbokojobs@gmail.com" 
-                className="flex items-center gap-2.5 text-slate-600 hover:text-orange-600 transition font-medium"
+              <a
+                href="mailto:mbokojobs@gmail.com"
+                className="flex items-center gap-2.5 text-slate-600 hover:text-emerald-700 transition font-medium"
               >
                 <Mail className="w-4 h-4 text-emerald-600" />
                 <span>mbokojobs@gmail.com</span>
@@ -187,7 +216,6 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
               </div>
             </div>
           </div>
-
         </div>
 
         {/* Bottom bar */}
@@ -197,14 +225,16 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
             <span>© {new Date().getFullYear()} Mboko Jobs. Tous droits réservés. Plateforme RH sécurisée.</span>
           </div>
           <div className="flex items-center gap-4 text-[11px] font-semibold">
-            <button onClick={() => handleNav('a-propos')} className="hover:text-orange-600">Ambition RH</button>
-            <span>•</span>
-            <button onClick={() => handleNav('contact')} className="hover:text-orange-600">Support & FAQ</button>
+            <button onClick={() => handleNav('a-propos')} className="hover:text-emerald-700 cursor-pointer">
+              À propos
+            </button>
+            <span>·</span>
+            <button onClick={() => handleNav('contact')} className="hover:text-emerald-700 cursor-pointer">
+              Support & FAQ
+            </button>
           </div>
         </div>
-
       </div>
     </footer>
   );
 };
-

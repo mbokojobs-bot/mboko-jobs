@@ -8,7 +8,7 @@ interface ThreeDHeroBackgroundProps {
 
 export const ThreeDHeroBackground: React.FC<ThreeDHeroBackgroundProps> = ({
   className = '',
-  theme = 'dark'
+  theme = 'dark',
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
 
@@ -30,76 +30,66 @@ export const ThreeDHeroBackground: React.FC<ThreeDHeroBackgroundProps> = ({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(renderer.domElement);
 
-    // 3. Particles Mesh
-    const particlesCount = 350;
+    // 3. Particles Mesh (Emerald / Teal / Mint Palette)
+    const particlesCount = 320;
     const geometry = new THREE.BufferGeometry();
     const positions = new Float32Array(particlesCount * 3);
     const colors = new Float32Array(particlesCount * 3);
-    const sizes = new Float32Array(particlesCount);
 
-    const orangeColor = new THREE.Color('#f97316'); // Orange
-    const emeraldColor = new THREE.Color('#10b981'); // Emerald
-    const goldColor = new THREE.Color('#fbbf24'); // Amber gold
+    const emeraldPrimary = new THREE.Color('#10b981');
+    const emeraldDeep = new THREE.Color('#059669');
+    const mintLight = new THREE.Color('#6ee7b7');
 
     for (let i = 0; i < particlesCount; i++) {
-      // Position inside a floating sphere volume
       const u = Math.random();
       const v = Math.random();
       const theta = u * 2.0 * Math.PI;
       const phi = Math.acos(2.0 * v - 1.0);
       const r = Math.cbrt(Math.random()) * 22;
 
-      const x = r * Math.sin(phi) * Math.cos(theta);
-      const y = r * Math.sin(phi) * Math.sin(theta);
-      const z = (r * Math.cos(phi)) - 5;
+      positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+      positions[i * 3 + 2] = r * Math.cos(phi) - 5;
 
-      positions[i * 3] = x;
-      positions[i * 3 + 1] = y;
-      positions[i * 3 + 2] = z;
-
-      // Color interpolation
       const choice = Math.random();
-      const pColor = choice < 0.45 ? orangeColor : choice < 0.85 ? emeraldColor : goldColor;
+      const pColor = choice < 0.45 ? emeraldPrimary : choice < 0.8 ? emeraldDeep : mintLight;
       colors[i * 3] = pColor.r;
       colors[i * 3 + 1] = pColor.g;
       colors[i * 3 + 2] = pColor.b;
-
-      sizes[i] = Math.random() * 2.8 + 0.8;
     }
 
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-    // Particle Shader / Material
     const material = new THREE.PointsMaterial({
-      size: 0.8,
+      size: 0.72,
       vertexColors: true,
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.65,
       blending: THREE.AdditiveBlending,
     });
 
     const particlesMesh = new THREE.Points(geometry, material);
     scene.add(particlesMesh);
 
-    // 4. Rotating Wireframe Icosahedron (3D Floating Core)
+    // 4. Rotating Wireframe Icosahedron (Emerald Architectural Mesh)
     const icoGeometry = new THREE.IcosahedronGeometry(9, 2);
     const icoMaterial = new THREE.MeshBasicMaterial({
       color: 0x10b981,
       wireframe: true,
       transparent: true,
-      opacity: 0.12,
+      opacity: 0.11,
     });
     const icoMesh = new THREE.Mesh(icoGeometry, icoMaterial);
     icoMesh.position.set(12, 2, -10);
     scene.add(icoMesh);
 
-    // Secondary Outer Ring
-    const torusGeometry = new THREE.TorusGeometry(14, 0.1, 16, 100);
+    // Secondary Outer Ring (Teal Emerald)
+    const torusGeometry = new THREE.TorusGeometry(14, 0.08, 16, 100);
     const torusMaterial = new THREE.MeshBasicMaterial({
-      color: 0xf97316,
+      color: 0x34d399,
       transparent: true,
-      opacity: 0.18,
+      opacity: 0.14,
     });
     const torusMesh = new THREE.Mesh(torusGeometry, torusMaterial);
     torusMesh.position.set(-10, -4, -8);
@@ -120,7 +110,6 @@ export const ThreeDHeroBackground: React.FC<ThreeDHeroBackgroundProps> = ({
 
     window.addEventListener('mousemove', handleMouseMove);
 
-    // Handle Resize
     const handleResize = () => {
       if (!container) return;
       const newWidth = container.clientWidth;
@@ -133,7 +122,6 @@ export const ThreeDHeroBackground: React.FC<ThreeDHeroBackgroundProps> = ({
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(container);
 
-    // Animation Loop
     let animationFrameId: number;
     const clock = new THREE.Clock();
 
@@ -141,23 +129,21 @@ export const ThreeDHeroBackground: React.FC<ThreeDHeroBackgroundProps> = ({
       animationFrameId = requestAnimationFrame(animate);
       const elapsedTime = clock.getElapsedTime();
 
-      // Smooth camera mouse follow
-      targetX += (mouseX * 4 - targetX) * 0.05;
-      targetY += (mouseY * 4 - targetY) * 0.05;
+      targetX += (mouseX * 3.5 - targetX) * 0.04;
+      targetY += (mouseY * 3.5 - targetY) * 0.04;
 
       camera.position.x = targetX;
       camera.position.y = targetY;
       camera.lookAt(scene.position);
 
-      // Rotate objects
-      particlesMesh.rotation.y = elapsedTime * 0.04;
-      particlesMesh.rotation.x = elapsedTime * 0.02;
+      particlesMesh.rotation.y = elapsedTime * 0.035;
+      particlesMesh.rotation.x = elapsedTime * 0.015;
 
-      icoMesh.rotation.x = elapsedTime * 0.08;
-      icoMesh.rotation.y = elapsedTime * 0.12;
+      icoMesh.rotation.x = elapsedTime * 0.07;
+      icoMesh.rotation.y = elapsedTime * 0.1;
 
-      torusMesh.rotation.z = elapsedTime * 0.05;
-      torusMesh.rotation.y = elapsedTime * 0.03;
+      torusMesh.rotation.z = elapsedTime * 0.04;
+      torusMesh.rotation.y = elapsedTime * 0.025;
 
       renderer.render(scene, camera);
     };

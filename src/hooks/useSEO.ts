@@ -11,57 +11,67 @@ const PAGE_SEO_DATA: Record<string, SEOConfig> = {
   'home': {
     title: "Mboko Jobs Cameroun | Portail Officiel Emploi, Concours & Recrutement",
     description: "Trouvez votre emploi au Cameroun : offres d'emploi à Douala, Yaoundé, annonces de concours administratifs, dépôt de CV en ligne et services RH d'entreprises.",
-    ogImage: "https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=1200&auto=format&fit=crop&q=80"
+    ogImage: "/assets/images/african_professionals_hero_1785214482092.jpg"
   },
   'annonces': {
     title: "Offres d'Emploi & Concours au Cameroun | Mboko Jobs",
     description: "Consultez toutes les offres d'emploi vérifiées et les arrêtés de concours administratifs au Cameroun. Filtrez par ville (Douala, Yaoundé, Bafoussam, Garoua) et secteur.",
-    ogImage: "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=1200&auto=format&fit=crop&q=80"
+    ogImage: "/assets/images/cameroon_office_team_1797261938820.jpg"
   },
   'annonces-concours': {
     title: "Offres d'Emploi & Concours au Cameroun | Mboko Jobs",
     description: "Consultez toutes les offres d'emploi vérifiées et les arrêtés de concours administratifs au Cameroun. Filtrez par ville (Douala, Yaoundé, Bafoussam, Garoua) et secteur.",
-    ogImage: "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=1200&auto=format&fit=crop&q=80"
+    ogImage: "/assets/images/cameroon_office_team_1797261938820.jpg"
   },
   'admission': {
     title: "Déposez votre CV & Candidature Spontanée | Mboko Jobs Cameroun",
     description: "Inscrivez-vous et déposez votre CV dans la cvthèque nationale Mboko Jobs pour être contacté directement par les recruteurs et entreprises du Cameroun.",
-    ogImage: "https://images.unsplash.com/photo-1586281380349-632531db7ed4?w=1200&auto=format&fit=crop&q=80"
+    ogImage: "/assets/images/cameroon_office_team_1797261938820.jpg"
   },
   'demandes-entreprises': {
     title: "Espace Entreprises & Recrutement RH Cameroun | Mboko Jobs",
     description: "Publiez vos offres d'emploi, accédez à la banque de CV vérifiés et lancez vos campagnes de recrutement d'élite avec le support Mboko Jobs.",
-    ogImage: "https://images.unsplash.com/photo-1556761175-5973dc0f32e7?w=1200&auto=format&fit=crop&q=80"
+    ogImage: "/assets/images/douala_pme_meeting_1797261940103.jpg"
   },
   'visibilite': {
     title: "Mini-Sites Vitrines & Branding d'Entreprises | Mboko Jobs Cameroun",
     description: "Découvrez les mini-sites d'entreprises certifiées au Cameroun. Présentez votre marque employeur et vos offres exclusives.",
-    ogImage: "https://images.unsplash.com/photo-1497366216548-37526070297c?w=1200&auto=format&fit=crop&q=80"
+    ogImage: "/assets/images/douala_pme_meeting_1797261940103.jpg"
   },
   'evenements': {
     title: "Forums Emploi & Salons de Recrutement Cameroun | Mboko Jobs",
     description: "Participez aux webinaires, salons d'orientation et événements professionnels RH à Douala, Yaoundé et en visioconférence.",
-    ogImage: "https://images.unsplash.com/photo-1511578314322-379afb476865?w=1200&auto=format&fit=crop&q=80"
+    ogImage: "/assets/images/douala_pme_meeting_1797261940103.jpg"
   },
   'services': {
     title: "Services RH, Conseils & Audit CV | Mboko Jobs Cameroun",
     description: "Accompagnement RH sur-mesure pour candidats et entreprises : révision de CV, coaching d'entretien et audit de recrutement.",
-    ogImage: "https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?w=1200&auto=format&fit=crop&q=80"
+    ogImage: "/assets/images/douala_pme_meeting_1797261940103.jpg"
   },
   'conseils': {
     title: "Conseils Carrière & Guides de Recherche d'Emploi | Mboko Jobs",
     description: "Conseils d'experts pour réussir vos entretiens d'embauche, rédiger une lettre de motivation percutante et réussir les concours administratifs.",
-    ogImage: "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=1200&auto=format&fit=crop&q=80"
+    ogImage: "/assets/images/cameroon_office_team_1797261938820.jpg"
   },
   'a-propos': {
     title: "À Propos de Mboko Jobs Cameroun | Mission, Porteurs de Projet & Engagements RH",
     description: "Découvrez l'ambition, les porteurs de projet (Romaric & Thomas) et la mission de Mboko Jobs : connecter les talents camerounais aux opportunités d'emploi.",
-    ogImage: "https://images.unsplash.com/photo-1531482615713-2afd69097998?w=1200&auto=format&fit=crop&q=80"
+    ogImage: "/assets/images/cameroon_office_team_1797261938820.jpg"
   },
   'contact': {
     title: "Contact & Assistance RH 7j/7 | Mboko Jobs Cameroun",
     description: "Contactez l'équipe Mboko Jobs via WhatsApp direct, téléphone ou e-mail pour tout renseignement sur vos candidatures ou vos recrutements.",
-    ogImage: "https://images.unsplash.com/photo-1423666639041-f56000c27a9a?w=1200&auto=format&fit=crop&q=80"
+    ogImage: "/assets/images/cameroon_office_team_1797261938820.jpg"
+  },
+  'dashboard-superadmin': {
+    title: "Console Super Administrateur | Mboko Jobs Cameroun",
+    description: "Validation des entreprises inscrites, vérification des documents légaux et diffusion des alertes emploi nationales.",
+    ogImage: "/assets/images/cameroon_office_team_1797261938820.jpg"
+  },
+  'dashboard-entreprise': {
+    title: "Tableau de Bord Entreprise | Mboko Jobs Cameroun",
+    description: "Gérez votre attestation d'entreprise, publiez vos annonces d'emploi et suivez vos recrutements au Cameroun.",
+    ogImage: "/assets/images/douala_pme_meeting_1797261940103.jpg"
   },
 };
 
@@ -81,6 +91,8 @@ function normalizeKey(pathOrTab: string): string {
   if (cleaned === 'events' || cleaned === 'evenements') return 'evenements';
   if (cleaned === 'about' || cleaned === 'a-propos') return 'a-propos';
   if (cleaned === 'contact') return 'contact';
+  if (cleaned === 'superadmin' || cleaned === 'dashboard-superadmin') return 'dashboard-superadmin';
+  if (cleaned === 'entreprise' || cleaned === 'dashboard-entreprise') return 'dashboard-entreprise';
   
   return cleaned;
 }
@@ -92,7 +104,7 @@ export const useSEO = (activeTabOrPath: string, customSEO?: SEOConfig) => {
     const fullTitle = config.title || "Mboko Jobs Cameroun | Portail Officiel Emploi & Recrutement";
     const fullDesc = config.description || "Portail emploi certifié au Cameroun pour candidats et recruteurs.";
     const currentUrl = config.canonicalUrl || window.location.href;
-    const ogImage = config.ogImage || "https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=1200&auto=format&fit=crop&q=80";
+    const ogImage = config.ogImage || "/assets/images/african_professionals_hero_1785214482092.jpg";
 
     // 1. Update Document Title
     document.title = fullTitle;

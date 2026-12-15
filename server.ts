@@ -1,4 +1,5 @@
 import express from "express";
+import fs from "fs";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import multer from "multer";
@@ -18,6 +19,8 @@ import {
   RecruitmentEvent,
   EventRegistration,
   EventProposal,
+  CompanyVerificationRecord,
+  VerificationStatus,
 } from "./src/types";
 import {
   sendCandidateConfirmationEmail,
@@ -27,6 +30,8 @@ import {
   sendServiceOrderNotification,
   sendEventRegistrationNotification,
   sendBroadcastNotificationEmail,
+  sendNewCompanyVerificationEmail,
+  sendCompanyVerificationDecisionEmail,
 } from "./src/server/emailService";
 import {
   insertIntoSupabase,
@@ -34,11 +39,42 @@ import {
   getSupabaseClient,
   hasSupabaseAdminKey,
 } from "./src/server/supabaseClient";
+import {
+  AuthenticatedRequest,
+  extractAuthUser,
+  isSuperAdminUser,
+  requireAuth,
+  requireSuperAdmin,
+  SUPERADMIN_EMAIL,
+} from "./src/server/authMiddleware";
+import {
+  getPublicVapidKey,
+  getSubscriptionCount,
+  removePushSubscription,
+  savePushSubscription,
+  sendPushBroadcast,
+} from "./src/server/pushService";
 
 dotenv.config();
 
+const COMPANY_DOCS_DIR = path.resolve(process.cwd(), "uploads", "company-docs");
+fs.mkdirSync(COMPANY_DOCS_DIR, { recursive: true });
+
 const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 },
+  storage: multer.memoryStorage(),
+});
+
+const ALLOWED_DOC_EXTENSIONS = new Set([".pdf", ".jpg", ".jpeg", ".png", ".webp"]);
+const ALLOWED_DOC_MIMES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+const companyDocUpload = multer({
+  limits: { fileSize: 5 * 1024 * 1024 },
   storage: multer.memoryStorage(),
 });
 
@@ -50,6 +86,7 @@ const eventsStore: RecruitmentEvent[] = [...initialEvents];
 const eventRegistrationsStore: EventRegistration[] = [];
 const eventProposalsStore: EventProposal[] = [];
 const opportunitiesStore: any[] = [];
+const companyVerificationsStore = new Map<string, CompanyVerificationRecord>();
 const statsStore = { ...initialStats };
 
 export interface PlatformNotification {
@@ -67,6 +104,69 @@ const alertSubscribersStore: Set<string> = new Set(["mbokojobs@gmail.com"]);
 
 const MBOKO_WHATSAPP_NUMBER = "12896301143";
 const MBOKO_ADMIN_EMAIL = process.env.ADMIN_EMAIL || "mbokojobs@gmail.com";
+
+function mapSupabaseVerification(row: any): CompanyVerificationRecord {
+  return {
+    id: row.uid || row.id,
+    uid: row.uid,
+    companyName: row.company_name,
+    email: row.email,
+    phone: row.phone || "",
+    city: row.city || "Cameroun",
+    sector: row.sector || "Services & Commerce",
+    rccmNumber: row.rccm_number || "",
+    docFilename: row.doc_filename,
+    docOriginalName: row.doc_original_name,
+    docMimeType: row.doc_mime_type,
+    docUrl: row.doc_url,
+    status: (row.status as VerificationStatus) || "pending",
+    reviewNote: row.review_note || "",
+    submittedAt: row.submitted_at,
+    reviewedAt: row.reviewed_at || null,
+    reviewedBy: row.reviewed_by || null,
+  };
+}
+
+async function findCompanyVerificationByUid(
+  uid: string
+): Promise<CompanyVerificationRecord | null> {
+  const cached = companyVerificationsStore.get(uid);
+  if (cached) return cached;
+
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    try {
+      const { data } = await supabase
+        .from("company_verifications")
+        .select("*")
+        .eq("uid", uid)
+        .single();
+      if (data) {
+        const mapped = mapSupabaseVerification(data);
+        companyVerificationsStore.set(uid, mapped);
+        return mapped;
+      }
+    } catch {
+      // Ignore missing table/row
+    }
+  }
+  return null;
+}
+
+async function listAllCompanyVerifications(): Promise<CompanyVerificationRecord[]> {
+  const merged = new Map<string, CompanyVerificationRecord>(companyVerificationsStore);
+  const dbRes = await selectFromSupabase<any>("company_verifications", "submitted_at", 300);
+  if (dbRes.ok && Array.isArray(dbRes.data)) {
+    for (const row of dbRes.data) {
+      if (row.uid && !merged.has(row.uid)) {
+        merged.set(row.uid, mapSupabaseVerification(row));
+      }
+    }
+  }
+  return Array.from(merged.values()).sort(
+    (a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
+  );
+}
 
 async function startServer() {
   const app = express();
@@ -396,7 +496,7 @@ async function startServer() {
     });
   });
 
-  app.post("/api/notifications/publish", async (req, res) => {
+  app.post("/api/notifications/publish", requireSuperAdmin, async (req: AuthenticatedRequest, res) => {
     try {
       const { title, category, summary, linkUrl } = req.body;
       if (!title || !summary) {
@@ -436,11 +536,18 @@ async function startServer() {
         linkUrl,
       }).catch((err) => console.error("Broadcast email error:", err));
 
+      const pushResult = await sendPushBroadcast({
+        title: `${newNotif.category} — ${newNotif.title}`,
+        body: newNotif.summary,
+        url: linkUrl || "/#/annonces-concours",
+      });
+
       res.status(201).json({
         success: true,
         message: "Notification publiée et diffusée aux abonnés.",
         notification: newNotif,
         recipientsCount: subscribersList.length,
+        pushSentCount: pushResult.sent,
       });
     } catch (err) {
       console.error("Error in /api/notifications/publish:", err);
@@ -451,41 +558,514 @@ async function startServer() {
     }
   });
 
+  // ==========================================
+  // WEB PUSH NOTIFICATIONS (VAPID / SERVICE WORKER)
+  // ==========================================
+  app.get("/api/push/vapid-public-key", (_req, res) => {
+    res.json({
+      success: true,
+      publicKey: getPublicVapidKey(),
+    });
+  });
+
+  app.post("/api/push/subscribe", async (req, res) => {
+    try {
+      const authUser = await extractAuthUser(req);
+      const { subscription, role } = req.body;
+
+      if (!subscription?.endpoint || !subscription?.keys?.p256dh || !subscription?.keys?.auth) {
+        return res.status(400).json({
+          success: false,
+          message: "Souscription Push invalide.",
+        });
+      }
+
+      const resolvedRole = isSuperAdminUser(authUser)
+        ? "superadmin"
+        : role === "entreprise"
+          ? "entreprise"
+          : "candidat";
+
+      await savePushSubscription({
+        endpoint: String(subscription.endpoint),
+        keys: {
+          p256dh: String(subscription.keys.p256dh),
+          auth: String(subscription.keys.auth),
+        },
+        userUid: authUser?.uid || null,
+        userEmail: authUser?.email || null,
+        userRole: resolvedRole,
+        createdAt: new Date().toISOString(),
+      });
+
+      res.status(201).json({
+        success: true,
+        message: "Notifications système activées sur cet appareil.",
+      });
+    } catch (err) {
+      console.error("Error in /api/push/subscribe:", err);
+      res.status(500).json({
+        success: false,
+        message: "Erreur lors de l'activation des notifications.",
+      });
+    }
+  });
+
+  app.post("/api/push/unsubscribe", async (req, res) => {
+    const { endpoint } = req.body;
+    if (endpoint) {
+      await removePushSubscription(String(endpoint));
+    }
+    res.json({ success: true });
+  });
+
+  app.post("/api/push/test", requireAuth, async (req: AuthenticatedRequest, res) => {
+    const uid = req.authUser?.uid;
+    const result = await sendPushBroadcast({
+      title: "Mboko Jobs — Alertes Activées",
+      body: "Vous recevrez désormais les nouvelles offres d'emploi et validations en temps réel.",
+      url: "/#/annonces-concours",
+      targetUid: uid,
+    });
+    res.json({
+      success: true,
+      sent: result.sent,
+      failed: result.failed,
+    });
+  });
+
+  // ==========================================
+  // COMPANY VERIFICATION & SUPERADMIN RBAC ROUTES
+  // ==========================================
+  app.post(
+    "/api/company-verification/upload",
+    requireAuth,
+    companyDocUpload.single("verificationDoc"),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const authUser = req.authUser!;
+        const file = req.file;
+        const { companyName, phone, city, sector, rccmNumber } = req.body;
+
+        if (!file) {
+          return res.status(400).json({
+            success: false,
+            message:
+              "Veuillez joindre un justificatif officiel d'entreprise (RCCM, Patente, NIU ou Attestation).",
+          });
+        }
+
+        const ext = path.extname(file.originalname || "").toLowerCase();
+        if (!ALLOWED_DOC_EXTENSIONS.has(ext) || !ALLOWED_DOC_MIMES.has(file.mimetype)) {
+          return res.status(400).json({
+            success: false,
+            message: "Format non autorisé. Formats acceptés : PDF, JPG, PNG, WEBP (max 5 Mo).",
+          });
+        }
+
+        const safeUid = authUser.uid.replace(/[^a-zA-Z0-9_-]/g, "");
+        const baseName = path
+          .basename(file.originalname, ext)
+          .replace(/[^a-zA-Z0-9_-]/g, "_")
+          .slice(0, 48);
+        const storedFilename = `${safeUid}_${Date.now()}_${baseName || "justificatif"}${ext}`;
+        const destPath = path.resolve(COMPANY_DOCS_DIR, storedFilename);
+
+        if (!destPath.startsWith(COMPANY_DOCS_DIR + path.sep)) {
+          return res.status(400).json({
+            success: false,
+            message: "Nom de fichier invalide.",
+          });
+        }
+
+        fs.writeFileSync(destPath, file.buffer);
+
+        const cleanCompanyName = String(companyName || authUser.name || "Entreprise Partenaire").trim();
+        const record: CompanyVerificationRecord = {
+          id: authUser.uid,
+          uid: authUser.uid,
+          companyName: cleanCompanyName,
+          email: authUser.email || String(req.body.email || "").trim(),
+          phone: String(phone || "").trim(),
+          city: String(city || "Douala").trim(),
+          sector: String(sector || "Services & Commerce").trim(),
+          rccmNumber: rccmNumber ? String(rccmNumber).trim() : "",
+          docFilename: storedFilename,
+          docOriginalName: file.originalname,
+          docMimeType: file.mimetype,
+          docUrl: `/api/company-verification/doc/${encodeURIComponent(storedFilename)}`,
+          status: "pending",
+          reviewNote: "",
+          submittedAt: new Date().toISOString(),
+          reviewedAt: null,
+          reviewedBy: null,
+        };
+
+        companyVerificationsStore.set(authUser.uid, record);
+
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          await supabase
+            .from("company_verifications")
+            .upsert(
+              {
+                uid: record.uid,
+                company_name: record.companyName,
+                email: record.email,
+                phone: record.phone,
+                city: record.city,
+                sector: record.sector,
+                rccm_number: record.rccmNumber || null,
+                doc_filename: record.docFilename,
+                doc_original_name: record.docOriginalName,
+                doc_mime_type: record.docMimeType,
+                doc_url: record.docUrl,
+                status: "pending",
+                review_note: null,
+                submitted_at: record.submittedAt,
+                reviewed_at: null,
+                reviewed_by: null,
+              },
+              { onConflict: "uid" }
+            )
+            .then(({ error }) => {
+              if (error) console.warn("[Supabase] company_verifications upsert:", error.message);
+            });
+        }
+
+        sendNewCompanyVerificationEmail({
+          companyName: record.companyName,
+          email: record.email,
+          phone: record.phone,
+          city: record.city,
+          sector: record.sector,
+          rccmNumber: record.rccmNumber,
+          docOriginalName: record.docOriginalName,
+        }).catch((err) => console.warn("[Mail] Admin company alert error:", err));
+
+        sendPushBroadcast({
+          title: "Nouvelle entreprise à valider",
+          body: `${record.companyName} (${record.city}) a importé son justificatif officiel.`,
+          url: "/#/dashboard-superadmin",
+          targetRole: "superadmin",
+        }).catch(() => {});
+
+        res.status(201).json({
+          success: true,
+          message:
+            "Justificatif enregistré. Votre dossier entreprise est en attente de validation par l'administrateur.",
+          verification: record,
+        });
+      } catch (err) {
+        console.error("Error in POST /api/company-verification/upload:", err);
+        res.status(500).json({
+          success: false,
+          message: "Erreur lors de l'envoi du document justificatif.",
+        });
+      }
+    }
+  );
+
+  app.get("/api/company-verification/me", requireAuth, async (req: AuthenticatedRequest, res) => {
+    const authUser = req.authUser!;
+    const verification = await findCompanyVerificationByUid(authUser.uid);
+    res.json({
+      success: true,
+      verification,
+      isSuperAdmin: isSuperAdminUser(authUser),
+    });
+  });
+
+  app.get(
+    "/api/company-verification/doc/:filename",
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const authUser = req.authUser!;
+      const rawFilename = String(req.params.filename || "");
+      const safeName = path.basename(rawFilename);
+      const safeUid = authUser.uid.replace(/[^a-zA-Z0-9_-]/g, "");
+
+      const isOwner = safeName.startsWith(`${safeUid}_`);
+      if (!isSuperAdminUser(authUser) && !isOwner) {
+        return res.status(403).json({
+          success: false,
+          message: "Accès interdit à ce justificatif.",
+        });
+      }
+
+      const resolved = path.resolve(COMPANY_DOCS_DIR, safeName);
+      if (!resolved.startsWith(COMPANY_DOCS_DIR + path.sep) || !fs.existsSync(resolved)) {
+        return res.status(404).json({
+          success: false,
+          message: "Document justificatif introuvable.",
+        });
+      }
+
+      const ext = path.extname(safeName).toLowerCase();
+      const mimeMap: Record<string, string> = {
+        ".pdf": "application/pdf",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+      };
+      res.setHeader("Content-Type", mimeMap[ext] || "application/octet-stream");
+      res.setHeader("Content-Disposition", `inline; filename="${safeName}"`);
+      res.sendFile(resolved);
+    }
+  );
+
+  app.get(
+    "/api/superadmin/companies",
+    requireSuperAdmin,
+    async (_req: AuthenticatedRequest, res) => {
+      const companies = await listAllCompanyVerifications();
+      const [pushCount, appsDb, oppsDb] = await Promise.all([
+        getSubscriptionCount(),
+        selectFromSupabase("applications", "created_at", 500),
+        selectFromSupabase("opportunities", "created_at", 500),
+      ]);
+
+      const pendingCount = companies.filter((c) => c.status === "pending").length;
+      const approvedCount = companies.filter((c) => c.status === "approved").length;
+      const rejectedCount = companies.filter((c) => c.status === "rejected").length;
+
+      res.json({
+        success: true,
+        companies,
+        metrics: {
+          totalCompanies: companies.length,
+          pendingCompanies: pendingCount,
+          approvedCompanies: approvedCount,
+          rejectedCompanies: rejectedCount,
+          totalOpportunities:
+            opportunitiesStore.length + (oppsDb.ok && oppsDb.data ? oppsDb.data.length : 0),
+          totalApplications:
+            applicationsStore.length + (appsDb.ok && appsDb.data ? appsDb.data.length : 0),
+          pushSubscribers: pushCount,
+        },
+      });
+    }
+  );
+
+  app.post(
+    "/api/superadmin/companies/:uid/validate",
+    requireSuperAdmin,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const targetUid = String(req.params.uid || "").trim();
+        const { action, note } = req.body;
+
+        if (action !== "approve" && action !== "reject") {
+          return res.status(400).json({
+            success: false,
+            message: "Action invalide. Utilisez 'approve' ou 'reject'.",
+          });
+        }
+
+        const record = await findCompanyVerificationByUid(targetUid);
+        if (!record) {
+          return res.status(404).json({
+            success: false,
+            message: "Dossier entreprise introuvable.",
+          });
+        }
+
+        const nextStatus: VerificationStatus = action === "approve" ? "approved" : "rejected";
+        const updatedRecord: CompanyVerificationRecord = {
+          ...record,
+          status: nextStatus,
+          reviewNote: note ? String(note).trim() : "",
+          reviewedAt: new Date().toISOString(),
+          reviewedBy: req.authUser?.email || SUPERADMIN_EMAIL,
+        };
+
+        companyVerificationsStore.set(targetUid, updatedRecord);
+
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          await supabase
+            .from("company_verifications")
+            .update({
+              status: nextStatus,
+              review_note: updatedRecord.reviewNote || null,
+              reviewed_at: updatedRecord.reviewedAt,
+              reviewed_by: updatedRecord.reviewedBy,
+            })
+            .eq("uid", targetUid);
+        }
+
+        const approved = nextStatus === "approved";
+
+        if (approved) {
+          notificationsStore.unshift({
+            id: `notif-comp-${Date.now()}`,
+            title: `Nouveau recruteur vérifié : ${updatedRecord.companyName}`,
+            category: "Alerte",
+            summary: `${updatedRecord.companyName} (${updatedRecord.sector}, ${updatedRecord.city}) est désormais validée sur Mboko Jobs.`,
+            date: new Date().toISOString(),
+            read: false,
+          });
+        }
+
+        if (updatedRecord.email) {
+          sendCompanyVerificationDecisionEmail({
+            companyEmail: updatedRecord.email,
+            companyName: updatedRecord.companyName,
+            approved,
+            note: updatedRecord.reviewNote,
+          }).catch((err) => console.warn("[Mail] Company decision email warning:", err));
+        }
+
+        sendPushBroadcast({
+          title: approved
+            ? "Compte Entreprise Validé"
+            : "Mise à jour dossier entreprise",
+          body: approved
+            ? `Félicitations ${updatedRecord.companyName} ! Vous pouvez maintenant publier vos annonces d'emploi.`
+            : updatedRecord.reviewNote ||
+              "Votre justificatif doit être corrigé depuis votre tableau de bord.",
+          url: "/#/dashboard-entreprise",
+          targetUid,
+        }).catch(() => {});
+
+        res.json({
+          success: true,
+          message: approved
+            ? `${updatedRecord.companyName} a été validée avec succès.`
+            : `${updatedRecord.companyName} a été refusée.`,
+          verification: updatedRecord,
+        });
+      } catch (err) {
+        console.error("Error in POST /api/superadmin/companies/:uid/validate:", err);
+        res.status(500).json({
+          success: false,
+          message: "Erreur lors de la validation du dossier entreprise.",
+        });
+      }
+    }
+  );
+
   // Opportunities API (Jobs, Internships, Concours, Scholarships)
   app.get("/api/opportunities", async (_req, res) => {
     const dbRes = await selectFromSupabase("opportunities", "created_at", 100);
     const dbOpps =
       dbRes.ok && dbRes.data
-        ? dbRes.data.map((o: any) => ({
-            id: o.id,
-            title: o.title,
-            organization: o.organization,
-            type: o.type,
-            location: o.location,
-            deadline: o.deadline || "Non précisée",
-            publishedAt: "Récemment",
-            contractType: o.contract_type,
-            salaryOrStipend: o.salary_or_stipend,
-            degreeRequired: o.degree_required,
-            description: o.description,
-            requirements: Array.isArray(o.requirements) ? o.requirements : [],
-            whatsAppContact: o.whatsapp_contact || "237699001122",
-            isHot: Boolean(o.is_hot),
-          }))
+        ? dbRes.data
+            .filter((o: any) => o.status !== "paused")
+            .map((o: any) => ({
+              id: o.id,
+              title: o.title,
+              organization: o.organization,
+              type: o.type,
+              sector: o.sector || undefined,
+              location: o.location,
+              deadline: o.deadline || "Non précisée",
+              publishedAt: "Récemment",
+              contractType: o.contract_type,
+              salaryOrStipend: o.salary_or_stipend,
+              degreeRequired: o.degree_required,
+              description: o.description,
+              requirements: Array.isArray(o.requirements) ? o.requirements : [],
+              whatsAppContact: o.whatsapp_contact || "237699001122",
+              isHot: Boolean(o.is_hot),
+              ownerUid: o.owner_uid || undefined,
+              authorEmail: o.author_email || undefined,
+              status: o.status || "active",
+            }))
         : [];
+
+    const activeMemoryOpps = opportunitiesStore.filter((o) => o.status !== "paused");
 
     res.json({
       success: true,
-      opportunities: [...opportunitiesStore, ...dbOpps],
+      opportunities: [...activeMemoryOpps, ...dbOpps],
     });
   });
 
-  app.post("/api/opportunities", async (req, res) => {
+  app.get("/api/company/opportunities", requireAuth, async (req: AuthenticatedRequest, res) => {
+    const authUser = req.authUser!;
+    const verification = await findCompanyVerificationByUid(authUser.uid);
+
+    const dbRes = await selectFromSupabase("opportunities", "created_at", 200);
+    const dbOpps =
+      dbRes.ok && dbRes.data
+        ? dbRes.data
+            .filter(
+              (o: any) =>
+                o.owner_uid === authUser.uid ||
+                (authUser.email &&
+                  o.author_email &&
+                  String(o.author_email).toLowerCase() === authUser.email.toLowerCase())
+            )
+            .map((o: any) => ({
+              id: o.id,
+              title: o.title,
+              organization: o.organization,
+              type: o.type,
+              sector: o.sector || undefined,
+              location: o.location,
+              deadline: o.deadline || "Non précisée",
+              publishedAt: "Récemment",
+              contractType: o.contract_type,
+              salaryOrStipend: o.salary_or_stipend,
+              degreeRequired: o.degree_required,
+              description: o.description,
+              requirements: Array.isArray(o.requirements) ? o.requirements : [],
+              whatsAppContact: o.whatsapp_contact || "237699001122",
+              isHot: Boolean(o.is_hot),
+              ownerUid: o.owner_uid || undefined,
+              authorEmail: o.author_email || undefined,
+              status: o.status || "active",
+              createdAt: o.created_at,
+            }))
+        : [];
+
+    const memoryOpps = opportunitiesStore.filter(
+      (o) =>
+        o.ownerUid === authUser.uid ||
+        (authUser.email &&
+          o.authorEmail &&
+          String(o.authorEmail).toLowerCase() === authUser.email.toLowerCase())
+    );
+
+    const seen = new Set<string>();
+    const combined = [...memoryOpps, ...dbOpps].filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+
+    res.json({
+      success: true,
+      verification,
+      opportunities: combined,
+    });
+  });
+
+  app.post("/api/opportunities", requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
+      const authUser = req.authUser!;
+      const isAdmin = isSuperAdminUser(authUser);
+
+      if (!isAdmin) {
+        const verification = await findCompanyVerificationByUid(authUser.uid);
+        if (!verification || verification.status !== "approved") {
+          return res.status(403).json({
+            success: false,
+            message:
+              verification?.status === "rejected"
+                ? "Votre dossier entreprise a été refusé. Veuillez soumettre un justificatif conforme."
+                : "Votre entreprise doit d'abord être validée par le Super Administrateur avant de publier une annonce.",
+          });
+        }
+      }
+
       const {
         title,
         organization,
         type,
+        sector,
         location,
         deadline,
         contractType,
@@ -494,7 +1074,6 @@ async function startServer() {
         description,
         requirements,
         whatsAppContact,
-        authorEmail,
       } = req.body;
 
       if (!title || !organization || !description) {
@@ -516,6 +1095,7 @@ async function startServer() {
         title: String(title).trim(),
         organization: String(organization).trim(),
         type: type || "Emploi",
+        sector: sector ? String(sector).trim() : "Commerce, Vente & Marketing",
         location: String(location || "Cameroun").trim(),
         deadline: String(deadline || "Ouvert").trim(),
         publishedAt: "Aujourd'hui",
@@ -526,12 +1106,16 @@ async function startServer() {
         requirements: reqArray.length > 0 ? reqArray : ["Dossier de candidature complet"],
         whatsAppContact: String(whatsAppContact || "237699001122").trim(),
         isHot: true,
+        ownerUid: authUser.uid,
+        authorEmail: authUser.email,
+        status: "active",
+        isVerifiedCompany: true,
         createdAt: new Date().toISOString(),
       };
 
       opportunitiesStore.unshift(newOpp);
 
-      const dbRes = await insertIntoSupabase("opportunities", {
+      const basePayload = {
         title: newOpp.title,
         organization: newOpp.organization,
         type: newOpp.type,
@@ -544,11 +1128,22 @@ async function startServer() {
         requirements: newOpp.requirements,
         whatsapp_contact: newOpp.whatsAppContact,
         is_hot: true,
-        author_email: authorEmail || null,
+        author_email: authUser.email || null,
         created_at: newOpp.createdAt,
+      };
+
+      let dbRes = await insertIntoSupabase("opportunities", {
+        ...basePayload,
+        sector: newOpp.sector,
+        owner_uid: authUser.uid,
+        status: "active",
       });
 
-      const notifSummary = `${newOpp.organization} • ${newOpp.location} (${newOpp.contractType})`;
+      if (!dbRes.ok && dbRes.error && /sector|owner_uid|status/i.test(dbRes.error)) {
+        dbRes = await insertIntoSupabase("opportunities", basePayload);
+      }
+
+      const notifSummary = `${newOpp.organization} · ${newOpp.location} (${newOpp.contractType})`;
       notificationsStore.unshift({
         id: `notif-${Date.now()}`,
         title: newOpp.title,
@@ -557,6 +1152,12 @@ async function startServer() {
         date: new Date().toISOString(),
         read: false,
       });
+
+      sendPushBroadcast({
+        title: `Nouvelle offre (${newOpp.contractType}) : ${newOpp.title}`,
+        body: notifSummary,
+        url: "/#/annonces-concours",
+      }).catch(() => {});
 
       res.status(201).json({
         success: true,
@@ -572,6 +1173,101 @@ async function startServer() {
       });
     }
   });
+
+  app.patch(
+    "/api/company/opportunities/:id",
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const authUser = req.authUser!;
+      const oppId = String(req.params.id);
+      const { status } = req.body;
+
+      if (status !== "active" && status !== "paused") {
+        return res.status(400).json({ success: false, message: "Statut invalide." });
+      }
+
+      const memIdx = opportunitiesStore.findIndex((o) => o.id === oppId);
+      if (memIdx !== -1) {
+        const opp = opportunitiesStore[memIdx];
+        const owns =
+          opp.ownerUid === authUser.uid ||
+          (opp.authorEmail &&
+            authUser.email &&
+            opp.authorEmail.toLowerCase() === authUser.email.toLowerCase());
+        if (!owns && !isSuperAdminUser(authUser)) {
+          return res.status(403).json({ success: false, message: "Action non autorisée." });
+        }
+        opportunitiesStore[memIdx] = { ...opp, status };
+      }
+
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        const { data: existing } = await supabase
+          .from("opportunities")
+          .select("id, owner_uid, author_email")
+          .eq("id", oppId)
+          .single();
+        if (existing) {
+          const ownsDb =
+            existing.owner_uid === authUser.uid ||
+            (existing.author_email &&
+              authUser.email &&
+              String(existing.author_email).toLowerCase() === authUser.email.toLowerCase());
+          if (!ownsDb && !isSuperAdminUser(authUser)) {
+            return res.status(403).json({ success: false, message: "Action non autorisée." });
+          }
+          await supabase.from("opportunities").update({ status }).eq("id", oppId);
+        }
+      }
+
+      res.json({ success: true, status });
+    }
+  );
+
+  app.delete(
+    "/api/company/opportunities/:id",
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const authUser = req.authUser!;
+      const oppId = String(req.params.id);
+
+      const memIdx = opportunitiesStore.findIndex((o) => o.id === oppId);
+      if (memIdx !== -1) {
+        const opp = opportunitiesStore[memIdx];
+        const owns =
+          opp.ownerUid === authUser.uid ||
+          (opp.authorEmail &&
+            authUser.email &&
+            opp.authorEmail.toLowerCase() === authUser.email.toLowerCase());
+        if (!owns && !isSuperAdminUser(authUser)) {
+          return res.status(403).json({ success: false, message: "Action non autorisée." });
+        }
+        opportunitiesStore.splice(memIdx, 1);
+      }
+
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        const { data: existing } = await supabase
+          .from("opportunities")
+          .select("id, owner_uid, author_email")
+          .eq("id", oppId)
+          .single();
+        if (existing) {
+          const ownsDb =
+            existing.owner_uid === authUser.uid ||
+            (existing.author_email &&
+              authUser.email &&
+              String(existing.author_email).toLowerCase() === authUser.email.toLowerCase());
+          if (!ownsDb && !isSuperAdminUser(authUser)) {
+            return res.status(403).json({ success: false, message: "Action non autorisée." });
+          }
+          await supabase.from("opportunities").delete().eq("id", oppId);
+        }
+      }
+
+      res.json({ success: true });
+    }
+  );
 
   // 3. Demandes Entreprises (Recruitment / Interns Needs)
   app.get("/api/demandes-entreprises", async (_req, res) => {
@@ -732,7 +1428,7 @@ async function startServer() {
             description: s.description,
             logoUrl:
               s.logo_url ||
-              "https://images.unsplash.com/photo-1560179707-f14e90ef3623?w=300&auto=format&fit=crop&q=80",
+              "/assets/images/mboko_jobs_logo_1785221201633.jpg",
             photos: Array.isArray(s.photos_urls) ? s.photos_urls : [],
             phone: s.phone,
             whatsApp: s.whatsapp || s.phone,
@@ -822,12 +1518,12 @@ async function startServer() {
         description: String(description || "Entreprise partenaire certifiée Mboko Jobs.").trim(),
         logoUrl:
           logoUrl ||
-          "https://images.unsplash.com/photo-1560179707-f14e90ef3623?w=300&auto=format&fit=crop&q=80",
+          "/assets/images/mboko_jobs_logo_1785221201633.jpg",
         photos:
           Array.isArray(photos) && photos.length > 0
             ? photos
             : [
-                "https://images.unsplash.com/photo-1497366216548-37526070297c?w=600&auto=format&fit=crop&q=80",
+                "/assets/images/cameroon_office_team_1797261938820.jpg",
               ],
         phone: String(phone).trim(),
         whatsApp: String(whatsApp || phone).replace(/\s+/g, ""),

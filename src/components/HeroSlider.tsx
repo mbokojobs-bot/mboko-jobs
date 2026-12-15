@@ -1,20 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { 
-  ChevronLeft, 
-  ChevronRight, 
-  FileCheck, 
-  Building2, 
-  Award, 
-  ArrowRight, 
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileCheck,
+  ArrowRight,
   ShieldCheck,
   ChevronDown,
 } from 'lucide-react';
 import { ThreeDHeroBackground } from './ThreeDHeroBackground';
+import heroImg1 from '../assets/images/african_professionals_hero_1785214482092.jpg';
+import heroImg2 from '../assets/images/cameroon_office_team_1797261938820.jpg';
+import heroImg3 from '../assets/images/douala_pme_meeting_1797261940103.jpg';
 
 export interface SlideData {
   id: string;
-  badge: string;
+  eyebrow: string;
   title: string;
   highlightText: string;
   subtitle: string;
@@ -29,43 +30,46 @@ export interface SlideData {
 const slides: SlideData[] = [
   {
     id: 'slide-1',
-    badge: 'Plateforme N°1 Emploi & Recrutement au Cameroun',
+    eyebrow: 'Portail National Emploi & Recrutement · Cameroun',
     title: 'Connectez vos compétences aux',
     highlightText: 'meilleures PME locales',
-    subtitle: 'Mboko Jobs simplifie le recrutement de proximité à Yaoundé, Douala, Bafoussam et Garoua. Déposez votre CV vérifié en 2 minutes.',
-    image: 'https://images.unsplash.com/photo-1531482615713-2afd69097998?w=1600&auto=format&fit=crop&q=80',
+    subtitle:
+      'Mboko Jobs simplifie le recrutement de proximité à Yaoundé, Douala, Bafoussam et Garoua. Déposez votre CV vérifié en 2 minutes.',
+    image: heroImg1,
     primaryActionText: 'Déposer mon CV (Gratuit)',
     primaryActionTab: 'admission',
     secondaryActionText: 'Offres & Concours',
     secondaryActionTab: 'annonces-concours',
-    statsTag: '1 250+ CVs transmis ce mois'
+    statsTag: '1 250+ CVs transmis ce mois',
   },
   {
     id: 'slide-2',
-    badge: 'Arrêtés Officiels MINFOPRA & Concours Publics',
+    eyebrow: 'Arrêtés Officiels MINFOPRA & Concours Publics',
     title: 'Postulez aux concours administratifs et',
     highlightText: "recrutements officiels de l'État",
-    subtitle: 'Accédez en direct aux arrêtés officiels des concours administratifs, ENAM, Police, Santé et Enseignement avec dossiers de candidature guidés.',
-    image: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=1600&auto=format&fit=crop&q=80',
+    subtitle:
+      'Accédez en direct aux arrêtés officiels des concours administratifs, ENAM, Police, Santé et Enseignement avec dossiers de candidature guidés.',
+    image: heroImg2,
     primaryActionText: 'Consulter les Concours',
     primaryActionTab: 'annonces-concours',
     secondaryActionText: 'Conseils Carrière',
     secondaryActionTab: 'conseils',
-    statsTag: '100% Arrêtés Officiels Vérifiés'
+    statsTag: '100% Arrêtés Officiels Vérifiés',
   },
   {
     id: 'slide-3',
-    badge: 'Services Recruteurs & PME Camerounaises',
+    eyebrow: 'Services Recruteurs & PME Camerounaises',
     title: 'Gagnez du temps et trouvez vos',
     highlightText: 'futurs talents RH qualifiés',
-    subtitle: 'Exprimez vos besoins en personnel sous-traité, permanents ou stagiaires. Notre équipe RH présélectionne les candidats sur mesure.',
-    image: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=1600&auto=format&fit=crop&q=80',
+    subtitle:
+      'Exprimez vos besoins en personnel sous-traité, permanents ou stagiaires. Notre équipe RH présélectionne les candidats sur mesure.',
+    image: heroImg3,
     primaryActionText: 'Chercher du Personnel',
     primaryActionTab: 'demandes-entreprises',
     secondaryActionText: 'Créer un Mini-site Vitrine',
     secondaryActionTab: 'visibilite',
-    statsTag: '180+ PME Partenaires Actives'
-  }
+    statsTag: '180+ PME Partenaires Actives',
+  },
 ];
 
 interface HeroSliderProps {
@@ -78,7 +82,7 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ setActiveTab }) => {
   useEffect(() => {
     const timer = setInterval(() => {
       setCurrentIndex((prev) => (prev + 1) % slides.length);
-    }, 7000);
+    }, 7500);
     return () => clearInterval(timer);
   }, []);
 
@@ -95,15 +99,14 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ setActiveTab }) => {
     if (nextSection) {
       nextSection.scrollIntoView({ behavior: 'smooth' });
     } else {
-      window.scrollBy({ top: window.innerHeight * 0.8, behavior: 'smooth' });
+      window.scrollBy({ top: window.innerHeight * 0.78, behavior: 'smooth' });
     }
   };
 
   const currentSlide = slides[currentIndex];
 
   return (
-    <section className="relative w-full min-h-[85vh] lg:min-h-[90vh] rounded-3xl lg:rounded-[36px] overflow-hidden shadow-2xl border border-slate-800/90 mb-10 bg-slate-950 group flex flex-col justify-between">
-      
+    <section className="relative w-full min-h-[82vh] lg:min-h-[88vh] rounded-3xl lg:rounded-[36px] overflow-hidden shadow-2xl border border-slate-800/90 mb-10 bg-slate-950 group flex flex-col justify-between">
       {/* 3D Interactive Three.js Particles Mesh Canvas */}
       <ThreeDHeroBackground theme="dark" />
 
@@ -112,107 +115,114 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ setActiveTab }) => {
         <AnimatePresence mode="wait">
           <motion.div
             key={currentSlide.id}
-            initial={{ opacity: 0, scale: 1.12 }}
-            animate={{ opacity: 1, scale: 1.02 }}
-            exit={{ opacity: 0, scale: 0.96 }}
-            transition={{ duration: 1.1, ease: [0.16, 1, 0.3, 1] }}
+            initial={{ opacity: 0, scale: 1.08 }}
+            animate={{ opacity: 1, scale: 1.01 }}
+            exit={{ opacity: 0, scale: 0.98 }}
+            transition={{ duration: 1.0, ease: [0.16, 1, 0.3, 1] }}
             className="absolute inset-0 bg-cover bg-center bg-no-repeat"
             style={{ backgroundImage: `url('${currentSlide.image}')` }}
           />
         </AnimatePresence>
-        
-        {/* Luxury Multilayered Gradient & Lighting Glare Overlays */}
-        <div className="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-950/80 to-slate-950/40 z-10" />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent z-10" />
-        <div className="absolute -top-32 -left-32 w-96 h-96 bg-orange-500/15 rounded-full blur-3xl z-10 pointer-events-none" />
-        <div className="absolute top-1/2 right-0 w-[500px] h-[500px] bg-emerald-500/10 rounded-full blur-3xl z-10 pointer-events-none" />
+
+        {/* Emerald & Slate Multilayered Atmospheric Overlays */}
+        <div className="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-950/80 to-emerald-950/35 z-10" />
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent z-10" />
+        <div className="absolute -top-32 -left-32 w-96 h-96 bg-emerald-500/15 rounded-full blur-3xl z-10 pointer-events-none" />
+        <div className="absolute top-1/2 right-0 w-[500px] h-[500px] bg-teal-500/10 rounded-full blur-3xl z-10 pointer-events-none" />
       </div>
 
-      {/* Content Area - Fullscreen Centered Experience */}
+      {/* Content Area */}
       <div className="relative z-20 px-6 sm:px-12 lg:px-16 pt-16 pb-12 lg:py-20 max-w-5xl my-auto">
         <AnimatePresence mode="wait">
           <motion.div
             key={currentSlide.id}
-            initial={{ opacity: 0, y: 28 }}
+            initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+            exit={{ opacity: 0, y: -16 }}
+            transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
             className="space-y-6 lg:space-y-8"
           >
-            {/* Category Badge */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 text-xs font-bold shadow-md">
-              <span className="w-2 h-2 rounded-full bg-emerald-400" />
-              <span>{currentSlide.badge}</span>
-            </div>
+            {/* Clean Eyebrow Label (No decorative dot) */}
+            <p className="text-xs sm:text-[13px] font-bold uppercase tracking-[0.12em] text-emerald-300 font-mono">
+              {currentSlide.eyebrow}
+            </p>
 
-            {/* Headline with Glowing Gradient */}
-            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-[1.12] font-sans">
+            {/* Headline with Emerald Brand Highlight */}
+            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-[1.1] font-sans">
               {currentSlide.title}{' '}
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-amber-300 to-emerald-400 drop-shadow-sm">
+              <span className="text-emerald-400 neon-emerald-text">
                 {currentSlide.highlightText}
               </span>
             </h1>
 
             {/* Subtitle Description */}
-            <p className="text-sm sm:text-base lg:text-lg text-slate-200 max-w-3xl font-medium leading-relaxed drop-shadow-xs">
+            <p className="text-sm sm:text-base lg:text-lg text-slate-200 max-w-3xl font-normal leading-relaxed">
               {currentSlide.subtitle}
             </p>
 
-            {/* Interactive Luxury CTA Actions */}
+            {/* Primary & Secondary CTAs */}
             <div className="flex flex-wrap items-center gap-4 pt-2">
-              <button
+              <motion.button
+                whileHover={{ y: -2, scale: 1.01 }}
+                whileTap={{ scale: 0.97 }}
                 onClick={() => setActiveTab(currentSlide.primaryActionTab)}
-                className="px-7 py-4 rounded-2xl bg-gradient-to-r from-orange-500 via-orange-600 to-amber-600 hover:from-orange-600 hover:to-orange-700 text-white font-extrabold text-sm shadow-2xl shadow-orange-500/35 transition-all transform hover:-translate-y-1 active:translate-y-0 flex items-center gap-3 cursor-pointer group/btn"
+                className="px-7 py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm neon-emerald-btn transition-all flex items-center gap-3 cursor-pointer group/btn"
               >
-                <FileCheck className="w-5 h-5 text-orange-100 group-hover/btn:scale-110 transition-transform" />
+                <FileCheck className="w-5 h-5 text-emerald-100 group-hover/btn:scale-110 transition-transform" />
                 <span>{currentSlide.primaryActionText}</span>
-                <ArrowRight className="w-4 h-4 text-orange-200 group-hover/btn:translate-x-1 transition-transform" />
-              </button>
+                <ArrowRight className="w-4 h-4 text-emerald-100 group-hover/btn:translate-x-1 transition-transform" />
+              </motion.button>
 
-              <button
+              <motion.button
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.97 }}
                 onClick={() => setActiveTab(currentSlide.secondaryActionTab)}
-                className="px-6 py-4 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-xl border border-white/25 text-white font-extrabold text-sm transition-all transform hover:-translate-y-1 active:translate-y-0 flex items-center gap-2.5 cursor-pointer shadow-lg"
+                className="px-6 py-4 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-xl border border-white/25 text-white font-extrabold text-sm transition-all flex items-center gap-2.5 cursor-pointer shadow-lg"
               >
                 <span>{currentSlide.secondaryActionText}</span>
-              </button>
+              </motion.button>
             </div>
 
-            {/* Bottom Real Stat Tag */}
-            <div className="pt-2 flex items-center gap-3 text-xs font-bold text-emerald-400">
+            {/* Bottom Stat Line */}
+            <div className="pt-2 flex flex-wrap items-center gap-3 text-xs font-bold text-emerald-300 tabular-nums">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>{currentSlide.statsTag}</span>
-              <span className="text-slate-500">•</span>
-              <span className="text-slate-300 font-normal">Accès instantané 24h/7j</span>
+              <span className="text-slate-500">·</span>
+              <span className="text-slate-300 font-normal">Accès direct 24h/7j</span>
             </div>
           </motion.div>
         </AnimatePresence>
       </div>
 
-      {/* Fullscreen Bottom Controls & Scroll Down Indicator */}
+      {/* Bottom Controls & Scroll Down Indicator */}
       <div className="relative z-20 px-6 sm:px-12 pb-8 flex items-end justify-between">
-        
-        {/* Scroll Down Indicator */}
         <button
           onClick={scrollToNextSection}
-          className="flex items-center gap-2 text-xs font-bold text-slate-300 hover:text-orange-400 transition cursor-pointer group"
+          className="flex items-center gap-2.5 text-xs font-bold text-slate-300 hover:text-emerald-300 transition cursor-pointer group"
         >
-          <div className="w-8 h-8 rounded-full bg-slate-900/80 border border-slate-700/80 flex items-center justify-center group-hover:border-orange-500 group-hover:bg-orange-500/20 transition">
-            <ChevronDown className="w-4 h-4 text-slate-300 group-hover:text-orange-400 animate-bounce" />
-          </div>
-          <span className="hidden sm:inline tracking-wider uppercase text-[10px]">Découvrir les offres</span>
+          <motion.div
+            animate={{ y: [0, 4, 0] }}
+            transition={{ repeat: Infinity, duration: 2.2, ease: 'easeInOut' }}
+            className="w-8 h-8 rounded-full bg-slate-900/80 border border-slate-700/80 flex items-center justify-center group-hover:border-emerald-500 group-hover:bg-emerald-500/20 transition"
+          >
+            <ChevronDown className="w-4 h-4 text-slate-300 group-hover:text-emerald-300" />
+          </motion.div>
+          <span className="hidden sm:inline tracking-wider uppercase text-[10px]">
+            Découvrir les offres
+          </span>
         </button>
 
-        {/* Manual Arrow Controls & Dots */}
+        {/* Manual Arrow Controls & Progress Bars */}
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
             {slides.map((slide, idx) => (
               <button
                 key={slide.id}
                 onClick={() => setCurrentIndex(idx)}
-                aria-label={`Sauter à la slide ${idx + 1}`}
-                className={`h-2.5 rounded-full transition-all duration-300 cursor-pointer ${
-                  currentIndex === idx 
-                    ? 'w-10 bg-gradient-to-r from-orange-500 to-amber-400' 
+                aria-label={`Aller à la diapositive ${idx + 1}`}
+                className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+                  currentIndex === idx
+                    ? 'w-10 bg-gradient-to-r from-emerald-400 to-teal-300'
                     : 'w-2.5 bg-white/30 hover:bg-white/60'
                 }`}
               />
@@ -223,20 +233,19 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ setActiveTab }) => {
             <button
               onClick={handlePrev}
               aria-label="Slide précédente"
-              className="w-10 h-10 rounded-xl bg-slate-900/80 hover:bg-orange-500 text-white flex items-center justify-center backdrop-blur-xl border border-white/20 transition cursor-pointer"
+              className="w-10 h-10 rounded-xl bg-slate-900/80 hover:bg-emerald-600 text-white flex items-center justify-center backdrop-blur-xl border border-white/20 transition cursor-pointer"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
             <button
               onClick={handleNext}
               aria-label="Slide suivante"
-              className="w-10 h-10 rounded-xl bg-slate-900/80 hover:bg-orange-500 text-white flex items-center justify-center backdrop-blur-xl border border-white/20 transition cursor-pointer"
+              className="w-10 h-10 rounded-xl bg-slate-900/80 hover:bg-emerald-600 text-white flex items-center justify-center backdrop-blur-xl border border-white/20 transition cursor-pointer"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
           </div>
         </div>
-
       </div>
     </section>
   );

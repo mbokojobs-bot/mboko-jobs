@@ -128,3 +128,52 @@ export interface PlatformStats {
   eventsOrganized: number;
   successfulMatches: number;
 }
+
+export type UserRole = 'candidat' | 'entreprise' | 'superadmin';
+
+export type VerificationStatus = 'pending' | 'approved' | 'rejected';
+
+export interface CompanyVerificationRecord {
+  id: string;
+  uid: string;
+  companyName: string;
+  email: string;
+  phone: string;
+  city: string;
+  sector: string;
+  rccmNumber?: string;
+  docFilename: string;
+  docOriginalName: string;
+  docMimeType: string;
+  docUrl: string;
+  status: VerificationStatus;
+  reviewNote?: string;
+  submittedAt: string;
+  reviewedAt?: string | null;
+  reviewedBy?: string | null;
+}
+
+export interface OpportunityItem {
+  id: string;
+  title: string;
+  organization: string;
+  type: 'Emploi' | 'Stage' | 'Concours' | 'Bourse';
+  sector?: string;
+  location: string;
+  deadline: string;
+  publishedAt: string;
+  contractType?: string;
+  salaryOrStipend?: string;
+  degreeRequired?: string;
+  description: string;
+  requirements: string[];
+  officialDocUrl?: string;
+  whatsAppContact?: string;
+  isHot?: boolean;
+  ownerUid?: string;
+  authorEmail?: string;
+  status?: 'active' | 'paused';
+  isVerifiedCompany?: boolean;
+  createdAt?: string;
+}
+

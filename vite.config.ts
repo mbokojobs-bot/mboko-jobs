@@ -5,8 +5,23 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const enableHmr = process.env.ENABLE_HMR === 'true';
+
   return {
     plugins: [
+      {
+        name: 'disable-hmr-client-ws',
+        apply: 'serve',
+        transform(code, id) {
+          if (!enableHmr && id.replace(/\\/g, '/').endsWith('/vite/dist/client/client.mjs')) {
+            return code.replace(
+              'transport.connect(createHMRHandler(handleMessage));',
+              '/* HMR WebSocket disabled */'
+            );
+          }
+          return null;
+        },
+      },
       react(),
       tailwindcss(),
       VitePWA({
@@ -66,8 +81,8 @@ export default defineConfig(() => {
       },
     },
     server: {
-      hmr: process.env.DISABLE_HMR !== 'true',
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      hmr: process.env.ENABLE_HMR === 'true',
+      watch: process.env.ENABLE_HMR === 'true' ? {} : null,
     },
   };
 });

@@ -176,3 +176,9 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 
 ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS owner_uid VARCHAR(128);
 ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'active';
+
+-- Grants for public read listings and backend service_role administration
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT SELECT ON TABLE public.opportunities, public.mini_sites, public.notifications TO anon, authenticated;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;

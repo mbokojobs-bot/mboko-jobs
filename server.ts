@@ -729,7 +729,9 @@ async function startServer() {
               { onConflict: "uid" }
             )
             .then(({ error }) => {
-              if (error) console.warn("[Supabase] company_verifications upsert:", error.message);
+              if (error && !/permission denied/i.test(error.message)) {
+                console.warn("[Supabase] company_verifications upsert:", error.message);
+              }
             });
         }
 
@@ -1787,8 +1789,13 @@ async function startServer() {
   // VITE / STATIC SERVING
   // ==========================================
   if (process.env.NODE_ENV !== "production") {
+    const enableHmr = process.env.ENABLE_HMR === "true";
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: enableHmr,
+        watch: enableHmr ? {} : null,
+      },
       appType: "spa",
     });
     app.use(vite.middlewares);

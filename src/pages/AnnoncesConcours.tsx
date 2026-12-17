@@ -32,7 +32,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { JobSearchBar } from '../components/JobSearchBar';
-import teamOfficeImg from '../assets/images/cameroon_office_team_1797261938820.jpg';
+import { APP_IMAGES } from '../lib/images';
 
 const mockOpportunities: OpportunityItem[] = [
   {
@@ -598,7 +598,7 @@ export const AnnoncesConcours: React.FC<AnnoncesConcoursProps> = ({
         title="Annonces d'Emploi,"
         highlightText="Stages & Concours MINFOPRA"
         description="Retrouvez toutes les offres vérifiées des PME camerounaises et les arrêtés officiels des concours administratifs. Filtrez précisément par type de contrat et secteur d'activité."
-        image={teamOfficeImg}
+        image={APP_IMAGES.heroOfficeTeam}
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 pt-6">

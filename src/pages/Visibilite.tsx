@@ -14,8 +14,7 @@ import { CompanyMiniSite } from '../types';
 import { safeFetchJson } from '../lib/api';
 import { collection, addDoc, onSnapshot, query, limit } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
-import doualaMeetingImg from '../assets/images/douala_pme_meeting_1797261940103.jpg';
-import fallbackLogoImg from '../assets/images/mboko_jobs_logo_1785221201633.jpg';
+import { APP_IMAGES, handleImageFallback, resolveOptimizedImage } from '../lib/images';
 
 interface VisibiliteProps {
   onSelectMiniSite: (slug: string) => void;
@@ -198,7 +197,7 @@ export const Visibilite: React.FC<VisibiliteProps> = ({ onSelectMiniSite }) => {
         title="Mini-Sites Vitrines pour"
         highlightText="PME & Entreprises Locales"
         description="Donnez une présence web professionnelle à votre entreprise sans frais exorbitants. Générez votre page vitrine sécurisée avec présentation, offres de recrutement et contact direct WhatsApp."
-        image={doualaMeetingImg}
+        image={APP_IMAGES.heroDoualaMeeting}
         primaryActionText={showForm ? 'Masquer le Formulaire' : 'Créer Mon Mini-Site Vitrine'}
         onPrimaryAction={() => setShowForm(!showForm)}
       />
@@ -409,11 +408,11 @@ export const Visibilite: React.FC<VisibiliteProps> = ({ onSelectMiniSite }) => {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <img
-                      src={site.logoUrl || fallbackLogoImg}
+                      src={resolveOptimizedImage(site.logoUrl, APP_IMAGES.logo)}
                       alt={site.companyName}
-                      onError={(e) => {
-                        (e.currentTarget as HTMLImageElement).src = fallbackLogoImg;
-                      }}
+                      loading="lazy"
+                      decoding="async"
+                      onError={(e) => handleImageFallback(e, APP_IMAGES.logo)}
                       className="w-14 h-14 rounded-2xl object-cover border border-slate-200 shadow-sm"
                     />
                     {site.isVerified && (

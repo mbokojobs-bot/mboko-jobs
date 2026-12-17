@@ -11,8 +11,7 @@ import { motion } from 'motion/react';
 import { CompanyMiniSite } from '../types';
 import { safeFetchJson } from '../lib/api';
 import { useSEO } from '../hooks/useSEO';
-import fallbackLogoImg from '../assets/images/mboko_jobs_logo_1785221201633.jpg';
-import fallbackOfficeImg from '../assets/images/cameroon_office_team_1797261938820.jpg';
+import { APP_IMAGES, handleImageFallback, resolveOptimizedImage } from '../lib/images';
 
 interface MiniSiteDetailProps {
   slug: string;
@@ -32,7 +31,7 @@ export const MiniSiteDetail: React.FC<MiniSiteDetailProps> = ({ slug, onBack, se
           description:
             site.description ||
             `Découvrez ${site.companyName}, entreprise certifiée basée à ${site.location} au Cameroun.`,
-          ogImage: site.logoUrl || fallbackOfficeImg,
+          ogImage: site.logoUrl || APP_IMAGES.heroOfficeTeam,
           canonicalUrl: window.location.href,
         }
       : undefined
@@ -93,11 +92,11 @@ export const MiniSiteDetail: React.FC<MiniSiteDetailProps> = ({ slug, onBack, se
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 border-b border-slate-100 pb-6">
           <div className="flex items-center gap-4">
             <img
-              src={site.logoUrl || fallbackLogoImg}
+              src={resolveOptimizedImage(site.logoUrl, APP_IMAGES.logo)}
               alt={site.companyName}
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).src = fallbackLogoImg;
-              }}
+              loading="eager"
+              decoding="async"
+              onError={(e) => handleImageFallback(e, APP_IMAGES.logo)}
               className="w-20 h-20 rounded-2xl object-cover border-2 border-emerald-200 shadow-md"
             />
             <div className="space-y-1">
@@ -160,11 +159,11 @@ export const MiniSiteDetail: React.FC<MiniSiteDetailProps> = ({ slug, onBack, se
               {site.photos.map((photo, i) => (
                 <img
                   key={i}
-                  src={photo || fallbackOfficeImg}
+                  src={resolveOptimizedImage(photo, APP_IMAGES.heroOfficeTeam)}
                   alt={`Photo ${i + 1} - ${site.companyName}`}
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).src = fallbackOfficeImg;
-                  }}
+                  loading="lazy"
+                  decoding="async"
+                  onError={(e) => handleImageFallback(e, APP_IMAGES.heroOfficeTeam)}
                   className="w-full h-48 object-cover rounded-2xl border border-slate-200 shadow-sm"
                 />
               ))}

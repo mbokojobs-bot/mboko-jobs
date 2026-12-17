@@ -14,10 +14,10 @@ export const initialMiniSites: CompanyMiniSite[] = [
     companyName: 'Kumba Tech Solutions',
     domain: 'Services Informatiques & Digital',
     description: 'Agence de développement informatique, maintenance réseau et transformation digitale pour les PME à Yaoundé et Douala. Nous formons également des jeunes développeurs en alternance.',
-    logoUrl: '/assets/images/mboko_jobs_logo_1785221201633.jpg',
+    logoUrl: '/assets/images/mboko_jobs_logo_1785221201633.webp',
     photos: [
-      '/assets/images/cameroon_office_team_1797261938820.jpg',
-      '/assets/images/douala_pme_meeting_1797261940103.jpg'
+      '/assets/images/cameroon_office_team_1797261938820.webp',
+      '/assets/images/douala_pme_meeting_1797261940103.webp'
     ],
     phone: '+237 6 99 00 11 22',
     whatsApp: '+237699001122',
@@ -44,9 +44,9 @@ export const initialMiniSites: CompanyMiniSite[] = [
     companyName: 'Sanaga Logistics & Transport',
     domain: 'Transport, Transit & Logistique',
     description: 'Spécialiste du fret terrestre et de la gestion de stock portuaire à Douala. Partenaire privilégié des importateurs et exportateurs d\'Afrique Centrale.',
-    logoUrl: '/assets/images/mboko_jobs_emblem_logo_1788854670367.jpg',
+    logoUrl: '/assets/images/mboko_jobs_emblem_logo_1788854670367.webp',
     photos: [
-      '/assets/images/douala_pme_meeting_1797261940103.jpg'
+      '/assets/images/douala_pme_meeting_1797261940103.webp'
     ],
     phone: '+237 6 77 44 55 66',
     whatsApp: '+237677445566',
@@ -68,9 +68,9 @@ export const initialMiniSites: CompanyMiniSite[] = [
     companyName: 'Bami Agro Business',
     domain: 'Agroalimentaire & Transformation',
     description: 'Unité de transformation de fruits locaux (jus naturels, fruits séchés) et distribution dans les supermarchés du Cameroun et sous-région CEMAC.',
-    logoUrl: '/assets/images/mboko_jobs_logo_1785221201633.jpg',
+    logoUrl: '/assets/images/mboko_jobs_logo_1785221201633.webp',
     photos: [
-      '/assets/images/african_professionals_hero_1785214482092.jpg'
+      '/assets/images/african_professionals_hero_1785214482092.webp'
     ],
     phone: '+237 6 55 12 34 56',
     whatsApp: '+237655123456',
@@ -99,7 +99,7 @@ export const initialEvents: RecruitmentEvent[] = [
     description: 'Rencontrez en direct plus de 25 entreprises qui recrutent dans le digital, la gestion, la vente, le BTP et la logistique. Des ateliers de révision de CV seront animés sur place par les experts Mboko Jobs.',
     targetProfiles: ['Développeurs', 'Comptables', 'Commerciaux', 'Chauffeurs', 'Infirmiers', 'Stagiaires'],
     participatingCompanies: ['Kumba Tech Solutions', 'Sanaga Logistics', 'Orange Cameroun Partner', 'Bami Agro', 'Brasseries Reps'],
-    imageUrl: '/assets/images/cameroon_office_team_1797261938820.jpg',
+    imageUrl: '/assets/images/cameroon_office_team_1797261938820.webp',
     registeredCount: 342,
     isUpcoming: true,
   },
@@ -113,7 +113,7 @@ export const initialEvents: RecruitmentEvent[] = [
     description: 'Un atelier virtuel interactif pour apprendre à pitcher son profil, répondre aux questions pièges des recrooteurs et décrocher un job à distance ou au sein d\'une multinationale.',
     targetProfiles: ['Diplômés universitaires', 'Cadres en reconversion', 'Diaspora africaine'],
     participatingCompanies: ['Mboko Jobs Academy', 'RH Consultants International'],
-    imageUrl: '/assets/images/african_professionals_hero_1785214482092.jpg',
+    imageUrl: '/assets/images/african_professionals_hero_1785214482092.webp',
     registeredCount: 189,
     isUpcoming: true,
   },
@@ -127,7 +127,7 @@ export const initialEvents: RecruitmentEvent[] = [
     description: 'Déposez votre CV directement auprès des responsables RH qui cherchent des stagiaires académiques et professionnels prêts à démarrer dès octobre.',
     targetProfiles: ['Étudiants BTS/Licence/Master', 'Débutants sans expérience'],
     participatingCompanies: ['TotalEnergies Partners', 'Sanaga Logistics', 'SABC Distributeurs'],
-    imageUrl: '/assets/images/douala_pme_meeting_1797261940103.jpg',
+    imageUrl: '/assets/images/douala_pme_meeting_1797261940103.webp',
     registeredCount: 215,
     isUpcoming: true,
   }
@@ -321,7 +321,7 @@ export const initialArticles: Article[] = [
       <h3>4. Format PDF obligatoire</h3>
       <p>Envoyez TOUJOURS votre CV au format PDF sous le nom <strong>CV_Nom_Prenom_IntitulePoste.pdf</strong>. Évitez les formats Word (.docx) qui se déforment sur le téléphone du recruteur.</p>
     `,
-    imageUrl: '/assets/images/african_professionals_hero_1785214482092.jpg',
+    imageUrl: '/assets/images/african_professionals_hero_1785214482092.webp',
     youtubeUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
     author: 'Expert RH Mboko Jobs'
   },
@@ -349,7 +349,7 @@ export const initialArticles: Article[] = [
       <h3>4. Ne pas poser de questions à la fin</h3>
       <p>Quand le recruteur vous demande : <i>"Avez-vous des questions ?"</i>, ne dites jamais "Non". Posez une question sur l'équipe ou les objectifs prioritaires du poste.</p>
     `,
-    imageUrl: '/assets/images/cameroon_office_team_1797261938820.jpg',
+    imageUrl: '/assets/images/cameroon_office_team_1797261938820.webp',
     author: 'Conseiller Carrière'
   },
   {
@@ -373,7 +373,7 @@ export const initialArticles: Article[] = [
       <h3>3. Proposez un sujet de projet concret</h3>
       <p>Dans votre lettre de motivation, ne demandez pas seulement "un stage". Dites ce que vous apportez : <i>"Je propose d'aider votre entreprise à automatiser la gestion des factures durant mes 3 mois de stage."</i></p>
     `,
-    imageUrl: '/assets/images/douala_pme_meeting_1797261940103.jpg',
+    imageUrl: '/assets/images/douala_pme_meeting_1797261940103.webp',
     author: 'Équipe Mboko Jobs'
   }
 ];

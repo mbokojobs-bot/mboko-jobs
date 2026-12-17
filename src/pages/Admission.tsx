@@ -16,7 +16,7 @@ import { collection, addDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { sendAdmissionApplicationEmail } from '../services/emailConfig';
 import { useAuth } from '../context/AuthContext';
-import officeTeamImg from '../assets/images/cameroon_office_team_1797261938820.jpg';
+import { APP_IMAGES } from '../lib/images';
 
 export const Admission: React.FC = () => {
   const { currentUser, openAuth } = useAuth();
@@ -199,7 +199,7 @@ export const Admission: React.FC = () => {
         title="Dépôt de CV &"
         highlightText="Accès Direct PME"
         description="Déposez votre CV en PDF. Votre profil sera enregistré dans la CVthèque Mboko Jobs et recommandé en priorité à nos entreprises et TPE/PME partenaires au Cameroun (Yaoundé, Douala, Bafoussam, Garoua)."
-        image={officeTeamImg}
+        image={APP_IMAGES.heroOfficeTeam}
       />
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 pt-6">

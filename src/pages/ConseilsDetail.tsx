@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { Article } from '../types';
 import { safeFetchJson } from '../lib/api';
 import { useSEO } from '../hooks/useSEO';
-import officeTeamImg from '../assets/images/cameroon_office_team_1797261938820.jpg';
+import { APP_IMAGES, handleImageFallback, resolveOptimizedImage } from '../lib/images';
 
 interface ConseilsDetailProps {
   slug: string;
@@ -22,7 +22,7 @@ export const ConseilsDetail: React.FC<ConseilsDetailProps> = ({ slug, onBack, se
       ? {
           title: `${article.title} | Conseils Carrière Mboko Jobs`,
           description: article.summary || article.content.substring(0, 160),
-          ogImage: article.imageUrl || officeTeamImg,
+          ogImage: article.imageUrl || APP_IMAGES.heroOfficeTeam,
           canonicalUrl: window.location.href,
         }
       : undefined
@@ -98,11 +98,12 @@ export const ConseilsDetail: React.FC<ConseilsDetailProps> = ({ slug, onBack, se
         </div>
 
         <img
-          src={article.imageUrl || officeTeamImg}
+          src={resolveOptimizedImage(article.imageUrl, APP_IMAGES.heroOfficeTeam)}
           alt={article.title}
-          onError={(e) => {
-            (e.currentTarget as HTMLImageElement).src = officeTeamImg;
-          }}
+          loading="eager"
+          decoding="async"
+          fetchPriority="high"
+          onError={(e) => handleImageFallback(e, APP_IMAGES.heroOfficeTeam)}
           className="w-full h-64 object-cover rounded-2xl border border-slate-100 shadow-md"
         />
 

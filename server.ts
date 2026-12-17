@@ -1786,8 +1786,21 @@ async function startServer() {
   });
 
   // ==========================================
-  // VITE / STATIC SERVING
+  // VITE / STATIC SERVING WITH FAST CACHE HEADERS
   // ==========================================
+  // Serve optimized images directly with fast caching in both dev and production
+  app.use(
+    "/assets/images",
+    express.static(path.join(process.cwd(), "public", "assets", "images"), {
+      maxAge: "7d",
+      etag: true,
+      lastModified: true,
+      setHeaders: (res) => {
+        res.setHeader("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400");
+      },
+    })
+  );
+
   if (process.env.NODE_ENV !== "production") {
     const enableHmr = process.env.ENABLE_HMR === "true";
     const vite = await createViteServer({
@@ -1801,8 +1814,26 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        etag: true,
+        lastModified: true,
+        setHeaders: (res, filePath) => {
+          const base = path.basename(filePath);
+          if (base === "index.html" || base === "sw.js" || base === "manifest.webmanifest") {
+            res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+          } else if (filePath.includes(`${path.sep}assets${path.sep}images${path.sep}`)) {
+            res.setHeader("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400");
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          } else {
+            res.setHeader("Cache-Control", "public, max-age=86400");
+          }
+        },
+      })
+    );
     app.get("*", (_req, res) => {
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
       res.sendFile(path.join(distPath, "index.html"));
     });
   }

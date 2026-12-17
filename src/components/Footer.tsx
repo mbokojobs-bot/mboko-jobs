@@ -1,5 +1,5 @@
 import React from 'react';
-import logoImg from '../assets/images/mboko_jobs_logo_1785221201633.jpg';
+import { APP_IMAGES, handleImageFallback } from '../lib/images';
 import {
   Mail,
   MapPin,
@@ -33,8 +33,11 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
             <div className="flex items-center gap-3 mb-4">
               <div className="w-11 h-11 rounded-full overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-600 via-emerald-500 to-emerald-800 shadow-md shadow-emerald-500/20">
                 <img
-                  src={logoImg}
+                  src={APP_IMAGES.logo}
                   alt="Mboko Jobs Logo"
+                  loading="lazy"
+                  decoding="async"
+                  onError={(e) => handleImageFallback(e, APP_IMAGES.logo)}
                   className="w-full h-full object-cover rounded-full"
                 />
               </div>

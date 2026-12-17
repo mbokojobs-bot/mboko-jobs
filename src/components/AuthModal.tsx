@@ -26,7 +26,7 @@ import {
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import type { UserProfile } from '../context/AuthContext';
-import logoImg from '../assets/images/mboko_jobs_logo_1785221201633.jpg';
+import { APP_IMAGES, handleImageFallback } from '../lib/images';
 
 export type { UserProfile };
 
@@ -310,8 +310,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <div className="text-center space-y-2 pr-6">
             <div className="w-13 h-13 rounded-full overflow-hidden p-0.5 bg-emerald-600 shadow-md shadow-emerald-500/25 mx-auto mb-2">
               <img
-                src={logoImg}
+                src={APP_IMAGES.logo}
                 alt="Mboko Jobs"
+                loading="eager"
+                decoding="async"
+                onError={(e) => handleImageFallback(e, APP_IMAGES.logo)}
                 className="w-full h-full object-cover rounded-full"
               />
             </div>

@@ -36,7 +36,7 @@ import {
   showInstantLocalNotification,
   PushStatus,
 } from '../lib/pushNotifications';
-import logoImg from '../assets/images/mboko_jobs_logo_1785221201633.jpg';
+import { APP_IMAGES, handleImageFallback } from '../lib/images';
 
 interface HeaderProps {
   activeTab: string;
@@ -196,8 +196,12 @@ export const Header: React.FC<HeaderProps> = ({
               className="w-11 h-11 sm:w-12 sm:h-12 rounded-full overflow-hidden p-0.5 bg-gradient-to-tr from-emerald-600 via-emerald-500 to-emerald-800 shadow-md shadow-emerald-600/20 group-hover:scale-105 transition-transform shrink-0"
             >
               <img
-                src={logoImg}
+                src={APP_IMAGES.logo}
                 alt="Mboko Jobs Logo"
+                loading="eager"
+                decoding="sync"
+                fetchPriority="high"
+                onError={(e) => handleImageFallback(e, APP_IMAGES.logo)}
                 className="w-full h-full object-cover rounded-full"
               />
             </motion.div>

@@ -13,7 +13,7 @@ import { motion } from 'motion/react';
 import { useAuth } from '../context/AuthContext';
 import { collection, addDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import doualaMeetingImg from '../assets/images/douala_pme_meeting_1797261940103.jpg';
+import { APP_IMAGES } from '../lib/images';
 
 export const DemandesEntreprises: React.FC = () => {
   const { currentUser, openAuth } = useAuth();
@@ -161,7 +161,7 @@ export const DemandesEntreprises: React.FC = () => {
         title="Exprimer un Besoin en"
         highlightText="Personnel & Stagiaires"
         description="Exprimez vos besoins RH (CDI, CDD, Stagiaires ou Freelance). Mboko Jobs qualifie le besoin et vous transmet les meilleurs profils présélectionnés sous 24h à 48h au Cameroun."
-        image={doualaMeetingImg}
+        image={APP_IMAGES.heroDoualaMeeting}
       />
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 pt-6">

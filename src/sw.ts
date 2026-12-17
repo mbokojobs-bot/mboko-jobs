@@ -1,6 +1,10 @@
 import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
 import { registerRoute } from 'workbox-routing';
-import { StaleWhileRevalidate, NetworkFirst } from 'workbox-strategies';
+import { CacheFirst, NetworkFirst } from 'workbox-strategies';
+
+const MEDIA_CACHE_NAME = 'mboko-media-cache-v3';
+const API_CACHE_NAME = 'mboko-api-cache-v3';
+const ACTIVE_RUNTIME_CACHES = new Set([MEDIA_CACHE_NAME, API_CACHE_NAME]);
 
 interface SWNotificationOptions extends NotificationOptions {
   vibrate?: number[];
@@ -22,6 +26,7 @@ interface SWGlobalScope {
   clients: {
     matchAll: (options?: { type?: string; includeUncontrolled?: boolean }) => Promise<SWWindowClient[]>;
     openWindow: (url: string) => Promise<SWWindowClient | null>;
+    claim: () => Promise<void>;
   };
   skipWaiting: () => Promise<void>;
   addEventListener: (type: string, listener: (event: any) => void) => void;
@@ -32,11 +37,11 @@ declare const self: SWGlobalScope;
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST || []);
 
-// Cache public images & static assets smoothly
+// Serve optimized WebP/JPG images & fonts instantaneously from CacheFirst
 registerRoute(
   ({ request }) => request.destination === 'image' || request.destination === 'font',
-  new StaleWhileRevalidate({
-    cacheName: 'mboko-media-cache',
+  new CacheFirst({
+    cacheName: MEDIA_CACHE_NAME,
   })
 );
 
@@ -44,13 +49,31 @@ registerRoute(
 registerRoute(
   ({ url, request }) => request.method === 'GET' && url.pathname.startsWith('/api/opportunities'),
   new NetworkFirst({
-    cacheName: 'mboko-api-cache',
+    cacheName: API_CACHE_NAME,
     networkTimeoutSeconds: 4,
   })
 );
 
 self.addEventListener('install', () => {
   self.skipWaiting();
+});
+
+self.addEventListener('activate', (event: any) => {
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys.map((key) => {
+          const isWorkboxPrecache = key.startsWith('workbox-precache-');
+          if (!isWorkboxPrecache && !ACTIVE_RUNTIME_CACHES.has(key)) {
+            return caches.delete(key);
+          }
+          return Promise.resolve(false);
+        })
+      );
+      await self.clients.claim();
+    })()
+  );
 });
 
 self.addEventListener('push', (event: any) => {

@@ -4,7 +4,7 @@ import { Clock, Youtube, ArrowRight, Search } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Article } from '../types';
 import { safeFetchJson } from '../lib/api';
-import officeTeamImg from '../assets/images/cameroon_office_team_1797261938820.jpg';
+import { APP_IMAGES, handleImageFallback, resolveOptimizedImage } from '../lib/images';
 
 interface ConseilsProps {
   onSelectArticle: (slug: string) => void;
@@ -40,7 +40,7 @@ export const Conseils: React.FC<ConseilsProps> = ({ onSelectArticle, setActiveTa
         title="Conseils Pratiques,"
         highlightText="Guides CV & Entretiens RH"
         description="Articles rédigés par nos experts RH, méthodes éprouvées et vidéos pour rédiger des candidatures impeccables, négocier votre salaire et réussir vos entretiens."
-        image={officeTeamImg}
+        image={APP_IMAGES.heroOfficeTeam}
         primaryActionText="Améliorer Mon CV avec Mboko Jobs"
         onPrimaryAction={() => setActiveTab('services')}
       />
@@ -71,11 +71,11 @@ export const Conseils: React.FC<ConseilsProps> = ({ onSelectArticle, setActiveTa
             >
               <div className="space-y-3">
                 <img
-                  src={art.imageUrl || officeTeamImg}
+                  src={resolveOptimizedImage(art.imageUrl, APP_IMAGES.heroOfficeTeam)}
                   alt={art.title}
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).src = officeTeamImg;
-                  }}
+                  loading="lazy"
+                  decoding="async"
+                  onError={(e) => handleImageFallback(e, APP_IMAGES.heroOfficeTeam)}
                   className="w-full h-44 object-cover rounded-2xl border border-slate-100 group-hover:scale-[1.02] transition duration-300"
                 />
 

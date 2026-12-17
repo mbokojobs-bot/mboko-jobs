@@ -17,7 +17,7 @@ import { motion } from 'motion/react';
 import { sendContactMessageEmail } from '../services/emailConfig';
 import { collection, addDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import officeTeamImg from '../assets/images/cameroon_office_team_1797261938820.jpg';
+import { APP_IMAGES } from '../lib/images';
 
 export const Contact: React.FC = () => {
   const [formData, setFormData] = useState({
@@ -87,7 +87,7 @@ export const Contact: React.FC = () => {
         title="Contact & Support"
         highlightText="Mboko Jobs Cameroun"
         description="Notre équipe basée à Yaoundé et Douala est à votre écoute pour vous assister dans votre dépôt de CV, vos concours administratifs ou vos besoins en recrutement."
-        image={officeTeamImg}
+        image={APP_IMAGES.heroOfficeTeam}
       />
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 pt-6">

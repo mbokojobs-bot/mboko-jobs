@@ -20,7 +20,7 @@ import { SectorTrendsChart } from '../components/SectorTrendsChart';
 import { HeroSlider } from '../components/HeroSlider';
 import { CompanyMiniSite, RecruitmentEvent } from '../types';
 import { safeFetchJson } from '../lib/api';
-import fallbackLogoImg from '../assets/images/mboko_jobs_logo_1785221201633.jpg';
+import { APP_IMAGES, handleImageFallback, resolveOptimizedImage } from '../lib/images';
 
 interface HomeProps {
   setActiveTab: (tab: string) => void;
@@ -377,11 +377,11 @@ export const Home: React.FC<HomeProps> = ({ setActiveTab, onSelectMiniSite, onSe
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <img
-                        src={site.logoUrl || fallbackLogoImg}
+                        src={resolveOptimizedImage(site.logoUrl, APP_IMAGES.logo)}
                         alt={site.companyName}
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).src = fallbackLogoImg;
-                        }}
+                        loading="lazy"
+                        decoding="async"
+                        onError={(e) => handleImageFallback(e, APP_IMAGES.logo)}
                         className="w-12 h-12 rounded-xl object-cover border border-slate-200 shadow-sm"
                       />
                       {site.isVerified && (

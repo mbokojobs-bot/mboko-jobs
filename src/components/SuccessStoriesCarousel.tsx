@@ -1,10 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Quote, ChevronLeft, ChevronRight, Star, CheckCircle2, Building2, Briefcase } from 'lucide-react';
-import romaricPortrait from '../assets/images/romaric_portrait_1785319242446.jpg';
-import thomasPortrait from '../assets/images/thomas_portrait_1785319258090.jpg';
-import cameroonTeamImg from '../assets/images/cameroon_office_team_1797261938820.jpg';
-import doualaMeetingImg from '../assets/images/douala_pme_meeting_1797261940103.jpg';
+import { APP_IMAGES, handleImageFallback } from '../lib/images';
 
 export interface Testimonial {
   id: string;
@@ -24,7 +21,7 @@ const testimonials: Testimonial[] = [
     name: 'Arnaud Mbarga',
     role: 'Ingénieur Télécom & Réseaux',
     companyOrCity: 'Douala, Cameroun',
-    avatarUrl: thomasPortrait,
+    avatarUrl: APP_IMAGES.thomasPortrait,
     type: 'Candidat',
     quote:
       "J'ai déposé mon CV en PDF sur Mboko Jobs un lundi. Le mercredi suivant, l'équipe RH me contactait pour me dire que mon profil avait été transmis à un sous-traitant télécom à Douala. J'ai signé mon CDI en moins de deux semaines.",
@@ -36,7 +33,7 @@ const testimonials: Testimonial[] = [
     name: 'Mireille Kengne',
     role: 'Directrice Générale, Kumba Tech',
     companyOrCity: 'Yaoundé - Bastos',
-    avatarUrl: cameroonTeamImg,
+    avatarUrl: APP_IMAGES.heroOfficeTeam,
     type: 'Entreprise',
     quote:
       "Notre TPE n'avait ni le temps ni les ressources pour filtrer 200 candidatures. Mboko Jobs nous a créé un mini-site vitrine et présélectionné 5 candidats qualifiés. Nous avons recruté notre Responsable Marketing en 10 jours.",
@@ -48,7 +45,7 @@ const testimonials: Testimonial[] = [
     name: 'Ephraïm Njoya',
     role: 'Analyste Données → Assistant RH',
     companyOrCity: 'Garoua, Cameroun',
-    avatarUrl: romaricPortrait,
+    avatarUrl: APP_IMAGES.romaricPortrait,
     type: 'Candidat',
     quote:
       "Le service de réécriture de CV de Mboko Jobs a structuré mon parcours et mis en valeur mes stages en statistiques. J'ai été retenu pour un stage professionnel rémunéré converti aujourd'hui en contrat.",
@@ -60,7 +57,7 @@ const testimonials: Testimonial[] = [
     name: 'Samuel Pouhe',
     role: 'Fondateur, Simbock Agro & Services',
     companyOrCity: 'Bafoussam / Yaoundé',
-    avatarUrl: doualaMeetingImg,
+    avatarUrl: APP_IMAGES.heroDoualaMeeting,
     type: 'Entreprise',
     quote:
       'Grâce à notre mini-site vitrine hébergé sur Mboko Jobs, nos clients et partenaires nous contactent directement par WhatsApp. Une visibilité moderne, accessible et adaptée aux réalités du marché camerounais.',
@@ -153,6 +150,9 @@ export const SuccessStoriesCarousel: React.FC = () => {
                   <img
                     src={current.avatarUrl}
                     alt={current.name}
+                    loading="lazy"
+                    decoding="async"
+                    onError={(e) => handleImageFallback(e, APP_IMAGES.heroOfficeTeam)}
                     className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-emerald-500 shadow-md"
                   />
                   <div className="absolute -bottom-2 -right-2 bg-emerald-600 text-white p-1.5 rounded-xl shadow-md border border-white">

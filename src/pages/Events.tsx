@@ -16,8 +16,7 @@ import { RecruitmentEvent } from '../types';
 import { safeFetchJson } from '../lib/api';
 import { collection, addDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import doualaMeetingImg from '../assets/images/douala_pme_meeting_1797261940103.jpg';
-import officeTeamImg from '../assets/images/cameroon_office_team_1797261938820.jpg';
+import { APP_IMAGES, handleImageFallback, resolveOptimizedImage } from '../lib/images';
 
 export const Events: React.FC = () => {
   const [events, setEvents] = useState<RecruitmentEvent[]>([]);
@@ -178,7 +177,7 @@ export const Events: React.FC = () => {
         title="Événements de Recrutement &"
         highlightText="Rencontres Pro au Cameroun"
         description="Participez à nos sessions de Job Dating en présentiel à Yaoundé et Douala, webinars de préparation RH et salons de recrutement PME. Inscrivez-vous gratuitement."
-        image={doualaMeetingImg}
+        image={APP_IMAGES.heroDoualaMeeting}
         primaryActionText={
           showProposalForm ? 'Masquer la Proposition' : 'Organiser un Événement RH PME'
         }
@@ -331,11 +330,11 @@ export const Events: React.FC = () => {
               <div className="space-y-4">
                 {evt.imageUrl && (
                   <img
-                    src={evt.imageUrl}
+                    src={resolveOptimizedImage(evt.imageUrl, APP_IMAGES.heroOfficeTeam)}
                     alt={evt.title}
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = officeTeamImg;
-                    }}
+                    loading="lazy"
+                    decoding="async"
+                    onError={(e) => handleImageFallback(e, APP_IMAGES.heroOfficeTeam)}
                     className="w-full h-40 object-cover rounded-2xl border border-slate-100 shadow-sm"
                   />
                 )}

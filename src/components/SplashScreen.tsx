@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import logoImg from '../assets/images/mboko_jobs_emblem_logo_1788854670367.jpg';
+import { APP_IMAGES, handleImageFallback, preloadCriticalImages } from '../lib/images';
 
 interface SplashScreenProps {
   onFinish: () => void;
@@ -9,13 +9,14 @@ interface SplashScreenProps {
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({
   onFinish,
-  durationSeconds = 2.4,
+  durationSeconds = 1.5,
 }) => {
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
+    preloadCriticalImages();
     const totalDurationMs = durationSeconds * 1000;
-    const intervalMs = 40;
+    const intervalMs = 35;
     const stepIncrement = (intervalMs / totalDurationMs) * 100;
 
     const timer = setInterval(() => {
@@ -25,7 +26,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           clearInterval(timer);
           setTimeout(() => {
             onFinish();
-          }, 220);
+          }, 160);
           return 100;
         }
         return next;
@@ -45,7 +46,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         id="official-splash-screen"
         initial={{ opacity: 1 }}
         exit={{ opacity: 0, scale: 1.02 }}
-        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
         className="fixed inset-0 z-50 flex items-center justify-center bg-[#02130b] select-none overflow-hidden"
         aria-label="Chargement Mboko Jobs"
       >
@@ -56,7 +57,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         <motion.div
           initial={{ opacity: 0, scale: 0.92 }}
           animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
           className="relative z-10 flex items-center justify-center"
         >
           <svg
@@ -88,8 +89,12 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           <div className="absolute inset-0 flex items-center justify-center">
             <div className="w-32 h-32 sm:w-36 sm:h-36 rounded-full overflow-hidden border-2 border-emerald-400/75 shadow-[0_0_24px_rgba(16,185,129,0.35)] bg-slate-950 flex items-center justify-center">
               <img
-                src={logoImg}
+                src={APP_IMAGES.emblemLogo}
                 alt="Mboko Jobs"
+                loading="eager"
+                decoding="sync"
+                fetchPriority="high"
+                onError={(e) => handleImageFallback(e, APP_IMAGES.emblemLogo)}
                 className="w-full h-full object-cover rounded-full"
               />
             </div>

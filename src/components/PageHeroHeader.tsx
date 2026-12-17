@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { ArrowRight, ChevronDown, User, CheckCircle2 } from 'lucide-react';
 import { ThreeDHeroBackground } from './ThreeDHeroBackground';
 import { useAuth } from '../context/AuthContext';
-import fallbackHeroImg from '../assets/images/cameroon_office_team_1797261938820.jpg';
+import { APP_IMAGES, handleImageFallback, resolveOptimizedImage } from '../lib/images';
 
 interface PageHeroHeaderProps {
   badge?: string;
@@ -25,7 +25,7 @@ export const PageHeroHeader: React.FC<PageHeroHeaderProps> = ({
   onPrimaryAction,
 }) => {
   const { currentUser } = useAuth();
-  const resolvedImage = image && !image.includes('unsplash.com') ? image : fallbackHeroImg;
+  const resolvedImage = resolveOptimizedImage(image, APP_IMAGES.heroOfficeTeam);
 
   const handleScrollDown = () => {
     window.scrollBy({ top: window.innerHeight * 0.62, behavior: 'smooth' });
@@ -33,19 +33,24 @@ export const PageHeroHeader: React.FC<PageHeroHeaderProps> = ({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
       className="relative w-full min-h-[64vh] sm:min-h-[70vh] lg:min-h-[74vh] rounded-3xl lg:rounded-[36px] overflow-hidden shadow-2xl border border-slate-800/90 mb-10 bg-slate-950 group flex flex-col justify-between"
     >
       {/* 3D Interactive Three.js Particles Mesh Canvas */}
       <ThreeDHeroBackground theme="dark" />
 
-      {/* Background Cover Image with High Contrast Overlay */}
-      <div className="absolute inset-0 z-0">
-        <div
-          className="absolute inset-0 bg-cover bg-center bg-no-repeat transform group-hover:scale-105 transition-transform duration-1000 ease-out"
-          style={{ backgroundImage: `url('${resolvedImage}')` }}
+      {/* Native Eager High-Priority Hero Cover Image */}
+      <div className="absolute inset-0 z-0 overflow-hidden">
+        <img
+          src={resolvedImage}
+          alt={title}
+          loading="eager"
+          decoding="sync"
+          fetchPriority="high"
+          onError={(e) => handleImageFallback(e, APP_IMAGES.heroOfficeTeam)}
+          className="absolute inset-0 w-full h-full object-cover object-center transform group-hover:scale-105 transition-transform duration-1000 ease-out"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-950/82 to-emerald-950/40 z-10" />
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-slate-950/40 z-10" />

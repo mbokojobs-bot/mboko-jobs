@@ -9,9 +9,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { ThreeDHeroBackground } from './ThreeDHeroBackground';
-import heroImg1 from '../assets/images/african_professionals_hero_1785214482092.jpg';
-import heroImg2 from '../assets/images/cameroon_office_team_1797261938820.jpg';
-import heroImg3 from '../assets/images/douala_pme_meeting_1797261940103.jpg';
+import { APP_IMAGES, handleImageFallback, preloadCriticalImages } from '../lib/images';
 
 export interface SlideData {
   id: string;
@@ -20,6 +18,7 @@ export interface SlideData {
   highlightText: string;
   subtitle: string;
   image: string;
+  alt: string;
   primaryActionText: string;
   primaryActionTab: string;
   secondaryActionText: string;
@@ -35,7 +34,8 @@ const slides: SlideData[] = [
     highlightText: 'meilleures PME locales',
     subtitle:
       'Mboko Jobs simplifie le recrutement de proximité à Yaoundé, Douala, Bafoussam et Garoua. Déposez votre CV vérifié en 2 minutes.',
-    image: heroImg1,
+    image: APP_IMAGES.heroProfessionals,
+    alt: 'Professionnels camerounais en recrutement',
     primaryActionText: 'Déposer mon CV (Gratuit)',
     primaryActionTab: 'admission',
     secondaryActionText: 'Offres & Concours',
@@ -49,7 +49,8 @@ const slides: SlideData[] = [
     highlightText: "recrutements officiels de l'État",
     subtitle:
       'Accédez en direct aux arrêtés officiels des concours administratifs, ENAM, Police, Santé et Enseignement avec dossiers de candidature guidés.',
-    image: heroImg2,
+    image: APP_IMAGES.heroOfficeTeam,
+    alt: 'Équipe professionnelle en bureau au Cameroun',
     primaryActionText: 'Consulter les Concours',
     primaryActionTab: 'annonces-concours',
     secondaryActionText: 'Conseils Carrière',
@@ -63,7 +64,8 @@ const slides: SlideData[] = [
     highlightText: 'futurs talents RH qualifiés',
     subtitle:
       'Exprimez vos besoins en personnel sous-traité, permanents ou stagiaires. Notre équipe RH présélectionne les candidats sur mesure.',
-    image: heroImg3,
+    image: APP_IMAGES.heroDoualaMeeting,
+    alt: 'Réunion de recrutement PME à Douala',
     primaryActionText: 'Chercher du Personnel',
     primaryActionTab: 'demandes-entreprises',
     secondaryActionText: 'Créer un Mini-site Vitrine',
@@ -80,6 +82,7 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ setActiveTab }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
 
   useEffect(() => {
+    preloadCriticalImages();
     const timer = setInterval(() => {
       setCurrentIndex((prev) => (prev + 1) % slides.length);
     }, 7500);
@@ -110,19 +113,26 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ setActiveTab }) => {
       {/* 3D Interactive Three.js Particles Mesh Canvas */}
       <ThreeDHeroBackground theme="dark" />
 
-      {/* Background Slideshow with Crossfade & Dynamic Scale */}
-      <div className="absolute inset-0 z-0">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={currentSlide.id}
-            initial={{ opacity: 0, scale: 1.08 }}
-            animate={{ opacity: 1, scale: 1.01 }}
-            exit={{ opacity: 0, scale: 0.98 }}
-            transition={{ duration: 1.0, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-            style={{ backgroundImage: `url('${currentSlide.image}')` }}
-          />
-        </AnimatePresence>
+      {/* Stacked Preloaded Native WebP Background Images with Instant GPU Crossfade */}
+      <div className="absolute inset-0 z-0 overflow-hidden">
+        {slides.map((slide, idx) => {
+          const isActive = idx === currentIndex;
+          return (
+            <img
+              key={slide.id}
+              src={slide.image}
+              alt={slide.alt}
+              loading="eager"
+              decoding={idx === 0 ? 'sync' : 'async'}
+              fetchPriority={idx === 0 ? 'high' : 'low'}
+              onError={(e) => handleImageFallback(e, APP_IMAGES.heroProfessionals)}
+              aria-hidden={!isActive}
+              className={`absolute inset-0 w-full h-full object-cover object-center transition-all duration-700 ease-out will-change-transform ${
+                isActive ? 'opacity-100 scale-[1.01] z-[1]' : 'opacity-0 scale-105 z-0 pointer-events-none'
+              }`}
+            />
+          );
+        })}
 
         {/* Emerald & Slate Multilayered Atmospheric Overlays */}
         <div className="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-950/80 to-emerald-950/35 z-10" />

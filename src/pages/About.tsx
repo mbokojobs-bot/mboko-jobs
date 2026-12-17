@@ -13,9 +13,7 @@ import {
 import { motion } from 'motion/react';
 import { FAQSection } from '../components/FAQSection';
 
-import romaricImg from '../assets/images/romaric_portrait_1785319242446.jpg';
-import thomasImg from '../assets/images/thomas_portrait_1785319258090.jpg';
-import officeTeamImg from '../assets/images/cameroon_office_team_1797261938820.jpg';
+import { APP_IMAGES, handleImageFallback } from '../lib/images';
 
 interface AboutProps {
   setActiveTab: (tab: string) => void;
@@ -34,7 +32,7 @@ export const About: React.FC<AboutProps> = ({ setActiveTab }) => {
         title="Notre Ambition pour"
         highlightText="L'Emploi & le Recrutement"
         description="Mboko Jobs est la plateforme de référence qui connecte les candidats motivés et les entreprises du Cameroun grâce à une solution intuitive et un accompagnement de proximité."
-        image={officeTeamImg}
+        image={APP_IMAGES.heroOfficeTeam}
         primaryActionText="Déposer Votre CV Dès Maintenant"
         onPrimaryAction={() => setActiveTab('admission')}
       />
@@ -65,9 +63,12 @@ export const About: React.FC<AboutProps> = ({ setActiveTab }) => {
             >
               <div className="relative w-40 h-40 rounded-2xl overflow-hidden border-2 border-emerald-400/80 shadow-xl shadow-emerald-500/20">
                 <img
-                  src={romaricImg}
+                  src={APP_IMAGES.romaricPortrait}
                   alt="Romaric - Porteur de projet"
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
+                  onError={(e) => handleImageFallback(e, APP_IMAGES.romaricPortrait)}
                   className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
                 />
                 <span className="absolute bottom-2 right-2 p-2 bg-emerald-600 text-white rounded-xl shadow-md">
@@ -108,9 +109,12 @@ export const About: React.FC<AboutProps> = ({ setActiveTab }) => {
             >
               <div className="relative w-40 h-40 rounded-2xl overflow-hidden border-2 border-emerald-500/80 shadow-xl shadow-emerald-500/20">
                 <img
-                  src={thomasImg}
+                  src={APP_IMAGES.thomasPortrait}
                   alt="Thomas - Porteur de projet"
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
+                  onError={(e) => handleImageFallback(e, APP_IMAGES.thomasPortrait)}
                   className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
                 />
                 <span className="absolute bottom-2 right-2 p-2 bg-teal-600 text-white rounded-xl shadow-md">

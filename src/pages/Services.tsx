@@ -19,7 +19,7 @@ import { JobService } from '../types';
 import { initialServices } from '../data/mockData';
 import { collection, addDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import doualaMeetingImg from '../assets/images/douala_pme_meeting_1797261940103.jpg';
+import { APP_IMAGES } from '../lib/images';
 
 export const Services: React.FC = () => {
   const [selectedService, setSelectedService] = useState<JobService | null>(null);
@@ -122,7 +122,7 @@ export const Services: React.FC = () => {
         title="Accompagnement Sur Mesure pour"
         highlightText="Candidats & Entreprises"
         description="Rédaction professionnelle de CV aux normes internationales, lettres de motivation percutantes, coaching d'entretien et présélection RH sur mesure au Cameroun."
-        image={doualaMeetingImg}
+        image={APP_IMAGES.heroDoualaMeeting}
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 pt-6">

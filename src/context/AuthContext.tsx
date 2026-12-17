@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { auth, db } from '../lib/firebase';
+import type { Session, User } from '@supabase/supabase-js';
+import { supabase } from '../lib/supabase';
 import type { UserRole, VerificationStatus } from '../types';
 
 export interface UserProfile {
@@ -46,12 +45,51 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export function isVerifiedSuperAdminEmail(email?: string | null, emailVerified?: boolean): boolean {
-  return Boolean(
-    email &&
-      email.trim().toLowerCase() === SUPERADMIN_EMAIL &&
-      emailVerified === true
-  );
+export function isVerifiedSuperAdminEmail(email?: string | null): boolean {
+  return Boolean(email && email.trim().toLowerCase() === SUPERADMIN_EMAIL);
+}
+
+function buildProfileFromSupabaseUser(sbUser: User, fallbackCached?: UserProfile | null): UserProfile {
+  const meta = (sbUser.user_metadata || {}) as Record<string, any>;
+  const isAdmin = isVerifiedSuperAdminEmail(sbUser.email);
+  const nowIso = new Date().toISOString();
+
+  const resolvedRole: UserRole = isAdmin
+    ? 'superadmin'
+    : meta.role === 'entreprise' || fallbackCached?.role === 'entreprise'
+      ? 'entreprise'
+      : 'candidat';
+
+  return {
+    id: sbUser.id,
+    name:
+      meta.name ||
+      fallbackCached?.name ||
+      sbUser.email?.split('@')[0] ||
+      (isAdmin ? 'Super Admin Mboko' : 'Utilisateur Mboko'),
+    email: sbUser.email || fallbackCached?.email || '',
+    role: resolvedRole,
+    phone: meta.phone || fallbackCached?.phone || '',
+    city: meta.city || fallbackCached?.city || 'Douala',
+    specialtyOrSector: meta.specialtyOrSector || fallbackCached?.specialtyOrSector || '',
+    avatarUrl: meta.avatarUrl || fallbackCached?.avatarUrl || '',
+    rccmNumber: meta.rccmNumber || fallbackCached?.rccmNumber || '',
+    verificationStatus:
+      meta.verificationStatus ||
+      fallbackCached?.verificationStatus ||
+      (resolvedRole === 'entreprise' ? 'unsubmitted' : undefined),
+    verificationDocUrl: meta.verificationDocUrl || fallbackCached?.verificationDocUrl || '',
+    verificationDocName: meta.verificationDocName || fallbackCached?.verificationDocName || '',
+    verificationNote: meta.verificationNote || fallbackCached?.verificationNote || '',
+    createdAt: meta.createdAt || sbUser.created_at || fallbackCached?.createdAt || nowIso,
+    lastLoginAt: meta.lastLoginAt || sbUser.last_sign_in_at || nowIso,
+    loginCount:
+      typeof meta.loginCount === 'number'
+        ? meta.loginCount
+        : typeof fallbackCached?.loginCount === 'number'
+          ? fallbackCached.loginCount
+          : 1,
+  };
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -75,102 +113,75 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const syncUserFromSources = useCallback(async (firebaseUser: typeof auth.currentUser) => {
-    if (!firebaseUser) return;
+  const syncUserFromSession = useCallback(async (session: Session | null) => {
+    if (!session?.user) {
+      if (!registrationInProgress) {
+        recordedSessionLogins.clear();
+        setCurrentUser(null);
+        localStorage.removeItem('mboko_jobs_user');
+      }
+      return;
+    }
+
     if (registrationInProgress) return;
 
-    try {
-      const idToken = await firebaseUser.getIdToken();
-      const userDocRef = doc(db, 'users', firebaseUser.uid);
+    const sbUser = session.user;
+    const accessToken = session.access_token;
 
-      const [userSnap, meRes] = await Promise.all([
-        getDoc(userDocRef).catch(() => null),
+    try {
+      let cachedProfile: UserProfile | null = null;
+      const savedRaw = localStorage.getItem('mboko_jobs_user');
+      if (savedRaw) {
+        try {
+          const parsed = JSON.parse(savedRaw) as UserProfile;
+          if (parsed.id === sbUser.id) {
+            cachedProfile = parsed;
+          }
+        } catch {
+          // ignore corrupted cache
+        }
+      }
+
+      let profile = buildProfileFromSupabaseUser(sbUser, cachedProfile);
+
+      const [meRes, dbProfileRes] = await Promise.all([
         fetch('/api/company-verification/me', {
-          headers: { Authorization: `Bearer ${idToken}` },
+          headers: { Authorization: `Bearer ${accessToken}` },
         })
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
+        Promise.resolve(
+          supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', sbUser.id)
+            .maybeSingle()
+        )
+          .then((r) => (r.error ? null : r.data))
+          .catch(() => null),
       ]);
 
-      const superAdminByToken =
-        isVerifiedSuperAdminEmail(firebaseUser.email, firebaseUser.emailVerified) ||
-        Boolean(meRes?.isSuperAdmin);
-
-      const nowIso = new Date().toISOString();
-      let profile: UserProfile;
-
-      if (userSnap && userSnap.exists()) {
-        const raw = userSnap.data() as UserProfile;
-        const alreadyRecorded = recordedSessionLogins.has(firebaseUser.uid);
-        const nextCount = alreadyRecorded
-          ? typeof raw.loginCount === 'number'
-            ? raw.loginCount
-            : 1
-          : (typeof raw.loginCount === 'number' ? raw.loginCount : 0) + 1;
-
+      if (dbProfileRes) {
         profile = {
-          ...raw,
-          id: firebaseUser.uid,
-          email: raw.email || firebaseUser.email || '',
-          role: superAdminByToken ? 'superadmin' : raw.role || 'candidat',
-          createdAt: raw.createdAt || nowIso,
-          lastLoginAt: alreadyRecorded ? raw.lastLoginAt || nowIso : nowIso,
-          loginCount: nextCount,
+          ...profile,
+          name: dbProfileRes.name || profile.name,
+          phone: dbProfileRes.phone || profile.phone,
+          city: dbProfileRes.city || profile.city,
+          specialtyOrSector: dbProfileRes.specialty_or_sector || profile.specialtyOrSector,
+          rccmNumber: dbProfileRes.rccm_number || profile.rccmNumber,
+          verificationStatus: dbProfileRes.verification_status || profile.verificationStatus,
+          verificationNote: dbProfileRes.verification_note || profile.verificationNote,
+          createdAt: dbProfileRes.created_at || profile.createdAt,
+          lastLoginAt: dbProfileRes.last_login_at || profile.lastLoginAt,
+          loginCount:
+            typeof dbProfileRes.login_count === 'number'
+              ? dbProfileRes.login_count
+              : profile.loginCount,
         };
+      }
 
-        if (!alreadyRecorded) {
-          recordedSessionLogins.add(firebaseUser.uid);
-          setDoc(
-            userDocRef,
-            superAdminByToken && raw.role !== 'superadmin'
-              ? { ...profile, role: 'superadmin' }
-              : { lastLoginAt: nowIso, loginCount: nextCount },
-            { merge: true }
-          ).catch(() => {});
-        } else if (superAdminByToken && raw.role !== 'superadmin') {
-          setDoc(userDocRef, { ...profile, role: 'superadmin' }, { merge: true }).catch(() => {});
-        }
-      } else if (superAdminByToken) {
-        profile = {
-          id: firebaseUser.uid,
-          name:
-            firebaseUser.displayName ||
-            firebaseUser.email?.split('@')[0] ||
-            'Super Admin Mboko',
-          email: firebaseUser.email || SUPERADMIN_EMAIL,
-          role: 'superadmin',
-          phone: firebaseUser.phoneNumber || '+237 600000000',
-          city: 'Douala',
-          avatarUrl: firebaseUser.photoURL || '',
-          createdAt: nowIso,
-          lastLoginAt: nowIso,
-          loginCount: 1,
-        };
-        recordedSessionLogins.add(firebaseUser.uid);
-        setDoc(userDocRef, profile, { merge: true }).catch(() => {});
-      } else if (userSnap && !userSnap.exists()) {
-        // Strict registration enforcement: never auto-log unregistered non-admin accounts
-        if (!registrationInProgress) {
-          localStorage.removeItem('mboko_jobs_user');
-          setCurrentUser(null);
-          await signOut(auth).catch(() => {});
-        }
-        return;
-      } else {
-        // Firestore temporarily unreachable: keep existing cached profile if matching uid
-        const saved = localStorage.getItem('mboko_jobs_user');
-        if (saved) {
-          try {
-            const parsed = JSON.parse(saved) as UserProfile;
-            if (parsed.id === firebaseUser.uid) {
-              setCurrentUser(parsed);
-              return;
-            }
-          } catch {
-            // Fall through
-          }
-        }
-        return;
+      if (isVerifiedSuperAdminEmail(sbUser.email) || meRes?.isSuperAdmin) {
+        profile.role = 'superadmin';
       }
 
       if (meRes?.verification) {
@@ -180,56 +191,86 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           verificationDocUrl: meRes.verification.docUrl,
           verificationDocName: meRes.verification.docOriginalName,
           verificationNote: meRes.verification.reviewNote || '',
-          rccmNumber: meRes.verification.rccmNumber || '',
+          rccmNumber: meRes.verification.rccmNumber || profile.rccmNumber || '',
         };
       } else if (profile.role === 'entreprise' && !profile.verificationStatus) {
         profile.verificationStatus = 'unsubmitted';
       }
 
+      // Record login activity once per browser session
+      if (!recordedSessionLogins.has(sbUser.id)) {
+        recordedSessionLogins.add(sbUser.id);
+        fetch('/api/auth/track-login', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            name: profile.name,
+            role: profile.role,
+            phone: profile.phone,
+            city: profile.city,
+            specialtyOrSector: profile.specialtyOrSector,
+          }),
+        }).catch(() => {});
+      }
+
       setCurrentUser(profile);
       localStorage.setItem('mboko_jobs_user', JSON.stringify(profile));
     } catch (err) {
-      console.warn('Erreur synchronisation profil:', err);
+      console.warn('Erreur synchronisation profil Supabase:', err);
     }
   }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (firebaseUser) {
-        await syncUserFromSources(firebaseUser);
-      } else {
-        recordedSessionLogins.clear();
-        setCurrentUser(null);
-        localStorage.removeItem('mboko_jobs_user');
-      }
-      setLoading(false);
+    let active = true;
+
+    supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (!active) return;
+        await syncUserFromSession(data.session);
+        if (active) setLoading(false);
+      })
+      .catch(() => {
+        if (active) setLoading(false);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      if (!active) return;
+      await syncUserFromSession(session);
+      if (active) setLoading(false);
     });
 
-    return () => unsubscribe();
-  }, [syncUserFromSources]);
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [syncUserFromSession]);
 
   const getIdToken = useCallback(async (): Promise<string | null> => {
-    const user = auth.currentUser;
-    if (!user) return null;
     try {
-      return await user.getIdToken();
+      const { data } = await supabase.auth.getSession();
+      return data.session?.access_token || null;
     } catch {
       return null;
     }
   }, []);
 
   const refreshProfile = useCallback(async () => {
-    if (auth.currentUser) {
-      await syncUserFromSources(auth.currentUser);
+    const { data } = await supabase.auth.getSession();
+    if (data.session) {
+      await syncUserFromSession(data.session);
     }
-  }, [syncUserFromSources]);
+  }, [syncUserFromSession]);
 
   const login = (user: UserProfile) => {
-    const fbUser = auth.currentUser;
-    const normalizedUser: UserProfile =
-      isVerifiedSuperAdminEmail(fbUser?.email, fbUser?.emailVerified)
-        ? { ...user, role: 'superadmin' }
-        : user;
+    const normalizedUser: UserProfile = isVerifiedSuperAdminEmail(user.email)
+      ? { ...user, role: 'superadmin' }
+      : user;
     if (normalizedUser.id) {
       recordedSessionLogins.add(normalizedUser.id);
     }
@@ -240,10 +281,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async () => {
     try {
-      await signOut(auth);
+      await supabase.auth.signOut();
     } catch {
       // Ignore if already signed out
     }
+    recordedSessionLogins.clear();
     localStorage.removeItem('mboko_jobs_user');
     setCurrentUser(null);
   };

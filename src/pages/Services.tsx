@@ -17,8 +17,6 @@ import {
 import { motion } from 'motion/react';
 import { JobService } from '../types';
 import { initialServices } from '../data/mockData';
-import { collection, addDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { APP_IMAGES } from '../lib/images';
 
 export const Services: React.FC = () => {
@@ -58,23 +56,6 @@ export const Services: React.FC = () => {
       if (!res.ok || !data?.success) {
         setOrderError(data?.message || "Erreur serveur lors de l'enregistrement de la commande.");
         return;
-      }
-
-      try {
-        await addDoc(collection(db, 'service_orders'), {
-          serviceId: selectedService.id,
-          serviceTitle: selectedService.title,
-          startingPrice: selectedService.startingPrice,
-          category: selectedService.category,
-          fullName: orderFormData.fullName,
-          phone: orderFormData.phone,
-          email: orderFormData.email || '',
-          details: orderFormData.details || '',
-          status: 'Enregistré',
-          createdAt: new Date().toISOString(),
-        });
-      } catch (fsErr) {
-        console.warn('Firestore service_orders sync warning:', fsErr);
       }
 
       setOrderResult({

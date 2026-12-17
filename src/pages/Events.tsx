@@ -14,8 +14,6 @@ import {
 import { motion } from 'motion/react';
 import { RecruitmentEvent } from '../types';
 import { safeFetchJson } from '../lib/api';
-import { collection, addDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { APP_IMAGES, handleImageFallback, resolveOptimizedImage } from '../lib/images';
 
 export const Events: React.FC = () => {
@@ -83,21 +81,6 @@ export const Events: React.FC = () => {
         return;
       }
 
-      try {
-        await addDoc(collection(db, 'event_registrations'), {
-          eventId: selectedEvent.id,
-          eventTitle: selectedEvent.title,
-          fullName: regFormData.fullName,
-          email: regFormData.email || '',
-          phone: regFormData.phone,
-          profileType: regFormData.profileType,
-          status: 'Confirmé',
-          createdAt: new Date().toISOString(),
-        });
-      } catch (fsErr) {
-        console.warn('Firestore event_registrations warning:', fsErr);
-      }
-
       setFeedbackMessage({
         text: data.message,
         whatsAppUrl: data.whatsAppUrl,
@@ -132,24 +115,6 @@ export const Events: React.FC = () => {
       if (!res.ok || !data?.success) {
         setErrorMessage(data?.message || "Erreur lors de l'enregistrement de votre proposition.");
         return;
-      }
-
-      try {
-        await addDoc(collection(db, 'event_proposals'), {
-          companyName: propFormData.companyName,
-          contactPerson: propFormData.contactPerson,
-          phoneWhatsApp: propFormData.phoneWhatsApp,
-          email: propFormData.email || '',
-          eventDate: propFormData.eventDate || '',
-          eventType: propFormData.eventType,
-          targetProfiles: propFormData.targetProfiles || '',
-          expectedParticipants: propFormData.expectedParticipants || 30,
-          description: propFormData.description || '',
-          status: 'En attente de validation',
-          createdAt: new Date().toISOString(),
-        });
-      } catch (fsErr) {
-        console.warn('Firestore event_proposals warning:', fsErr);
       }
 
       setFeedbackMessage({

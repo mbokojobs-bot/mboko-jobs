@@ -13,7 +13,7 @@
       "destination": "/api/index"
     },
     {
-      "source": "/((?!api/|assets/|sw\\.js|manifest\\.webmanifest|pwa-|apple-touch-icon).*)",
+      "source": "/((?!api/|assets/|sw\\.js|registerSW\\.js|workbox-.*\\.js|manifest\\.webmanifest|pwa-|apple-touch-icon|favicon).*)",
       "destination": "/index.html"
     }
   ],

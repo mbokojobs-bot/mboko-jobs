@@ -15,18 +15,9 @@ import {
   FileCheck,
   ShieldCheck,
   Trash2,
+  CheckCircle2,
 } from 'lucide-react';
-import {
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  updateProfile,
-  GoogleAuthProvider,
-  signInWithPopup,
-  signOut,
-  getAdditionalUserInfo,
-} from 'firebase/auth';
-import { doc, setDoc, getDoc } from 'firebase/firestore';
-import { auth, db } from '../lib/firebase';
+import { supabase } from '../lib/supabase';
 import {
   isVerifiedSuperAdminEmail,
   setRegistrationInProgress,
@@ -61,6 +52,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [rccmNumber, setRccmNumber] = useState('');
   const [verificationFile, setVerificationFile] = useState<File | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -77,9 +69,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setVerificationFile(file);
   };
 
-  const validateRegistrationFields = (requireEmailAndPassword: boolean): string | null => {
-    if (requireEmailAndPassword && (!email.trim() || !password)) {
+  const validateRegistrationFields = (): string | null => {
+    if (!email.trim() || !password) {
       return "Veuillez remplir l'adresse email et le mot de passe.";
+    }
+    if (password.length < 6) {
+      return 'Le mot de passe doit contenir au moins 6 caractères.';
     }
     if (!name.trim() || name.trim().length < 2) {
       return role === 'candidat'
@@ -104,54 +99,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     return null;
   };
 
-  const mirrorCompanyVerificationToFirestore = async (params: {
-    uid: string;
-    companyName: string;
-    email: string;
-    phone: string;
-    city: string;
-    sector: string;
-    rccmNumber: string;
-    docUrl: string;
-    docOriginalName: string;
-    docFilename?: string;
-    docMimeType?: string;
-  }) => {
-    try {
-      await setDoc(
-        doc(db, 'company_verifications', params.uid),
-        {
-          id: params.uid,
-          uid: params.uid,
-          companyName: params.companyName,
-          email: params.email,
-          phone: params.phone,
-          city: params.city,
-          sector: params.sector,
-          rccmNumber: params.rccmNumber || '',
-          docFilename: params.docFilename || params.docOriginalName,
-          docOriginalName: params.docOriginalName,
-          docMimeType: params.docMimeType || 'application/pdf',
-          docUrl: params.docUrl,
-          status: 'pending',
-          reviewNote: '',
-          submittedAt: new Date().toISOString(),
-          reviewedAt: null,
-          reviewedBy: null,
-        },
-        { merge: true }
-      );
-    } catch {
-      // Backend store already holds the record
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setInfoMsg('');
 
     if (isSignUp) {
-      const validationErr = validateRegistrationFields(true);
+      const validationErr = validateRegistrationFields();
       if (validationErr) {
         setErrorMsg(validationErr);
         return;
@@ -165,23 +119,105 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (isSignUp) setRegistrationInProgress(true);
 
     try {
+      const cleanEmail = email.trim().toLowerCase();
       const nowIso = new Date().toISOString();
 
       if (isSignUp) {
-        const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        const firebaseUser = userCredential.user;
-
         const displayName = name.trim();
-        await updateProfile(firebaseUser, { displayName });
+        const resolvedRole = isVerifiedSuperAdminEmail(cleanEmail) ? 'superadmin' : role;
 
+        // 1. Register via Supabase Admin API (auto-confirmed, zero friction) or fallback to client signUp
+        let accessToken: string | null = null;
+        let userId = '';
+
+        const regRes = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: cleanEmail,
+            password,
+            name: displayName,
+            phone: phone.trim(),
+            city,
+            specialtyOrSector: sector.trim(),
+            role: resolvedRole,
+            rccmNumber: rccmNumber.trim(),
+          }),
+        }).catch(() => null);
+
+        const regData = regRes ? await regRes.json().catch(() => null) : null;
+
+        if (regRes?.status === 409 || regData?.code === 'email_exists') {
+          setErrorMsg('Cet email est déjà inscrit. Veuillez vous connecter.');
+          setIsSignUp(false);
+          return;
+        }
+
+        if (regRes?.ok && regData?.success) {
+          // Account created & confirmed on Supabase Auth -> sign in immediately
+          const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
+          });
+          if (signInErr || !signInData.session) {
+            throw new Error(
+              signInErr?.message || 'Compte créé, mais connexion automatique impossible.'
+            );
+          }
+          accessToken = signInData.session.access_token;
+          userId = signInData.user.id;
+        } else if (regData?.fallbackClientSignUp || !regRes) {
+          // Fallback to direct Supabase Auth client signUp
+          const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
+            email: cleanEmail,
+            password,
+            options: {
+              data: {
+                name: displayName,
+                role: resolvedRole,
+                phone: phone.trim(),
+                city,
+                specialtyOrSector: sector.trim(),
+                rccmNumber: rccmNumber.trim(),
+                verificationStatus: resolvedRole === 'entreprise' ? 'unsubmitted' : undefined,
+                createdAt: nowIso,
+                lastLoginAt: nowIso,
+                loginCount: 1,
+              },
+            },
+          });
+
+          if (signUpErr) {
+            if (/already registered|already exists/i.test(signUpErr.message)) {
+              setErrorMsg('Cet email est déjà inscrit. Veuillez vous connecter.');
+              setIsSignUp(false);
+              return;
+            }
+            throw signUpErr;
+          }
+
+          if (!signUpData.session) {
+            setInfoMsg(
+              'Inscription enregistrée ! Vérifiez votre boîte mail (ou vos spams) et cliquez sur le lien de confirmation Supabase, puis connectez-vous.'
+            );
+            setIsSignUp(false);
+            return;
+          }
+
+          accessToken = signUpData.session.access_token;
+          userId = signUpData.user?.id || '';
+        } else {
+          throw new Error(regData?.message || "Impossible de finaliser l'inscription.");
+        }
+
+        // 2. Upload mandatory official verification document for Entreprise accounts
         let verificationMeta: {
           verificationStatus?: 'pending' | 'approved' | 'rejected' | 'unsubmitted';
           verificationDocUrl?: string;
           verificationDocName?: string;
         } = {};
 
-        if (role === 'entreprise' && verificationFile) {
-          const idToken = await firebaseUser.getIdToken();
+        if (resolvedRole === 'entreprise' && verificationFile && accessToken) {
           const formData = new FormData();
           formData.append('verificationDoc', verificationFile);
           formData.append('companyName', displayName);
@@ -193,7 +229,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           const uploadRes = await fetch('/api/company-verification/upload', {
             method: 'POST',
             headers: {
-              Authorization: `Bearer ${idToken}`,
+              Authorization: `Bearer ${accessToken}`,
             },
             body: formData,
           });
@@ -209,27 +245,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             verificationDocUrl: uploadData.verification?.docUrl || '',
             verificationDocName: uploadData.verification?.docOriginalName || verificationFile.name,
           };
-
-          await mirrorCompanyVerificationToFirestore({
-            uid: firebaseUser.uid,
-            companyName: displayName,
-            email: firebaseUser.email || email.trim(),
-            phone: phone.trim(),
-            city,
-            sector: sector.trim(),
-            rccmNumber: rccmNumber.trim(),
-            docUrl: verificationMeta.verificationDocUrl || '',
-            docOriginalName: verificationMeta.verificationDocName || verificationFile.name,
-            docFilename: uploadData.verification?.docFilename,
-            docMimeType: uploadData.verification?.docMimeType || verificationFile.type,
-          });
         }
 
         const userData: UserProfile = {
-          id: firebaseUser.uid,
+          id: userId,
           name: displayName,
-          email: firebaseUser.email || email.trim(),
-          role,
+          email: cleanEmail,
+          role: resolvedRole,
           phone: phone.trim(),
           city,
           specialtyOrSector: sector.trim(),
@@ -241,77 +263,110 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           ...verificationMeta,
         };
 
-        await setDoc(doc(db, 'users', firebaseUser.uid), userData, { merge: true });
+        // Best-effort sync to Supabase `profiles` table
+        supabase
+          .from('profiles')
+          .upsert(
+            {
+              id: userId,
+              name: displayName,
+              email: cleanEmail,
+              role: resolvedRole,
+              phone: phone.trim(),
+              city,
+              specialty_or_sector: sector.trim(),
+              rccm_number: rccmNumber.trim() || null,
+              verification_status: verificationMeta.verificationStatus || null,
+              created_at: nowIso,
+              last_login_at: nowIso,
+              login_count: 1,
+            },
+            { onConflict: 'id' }
+          )
+          .then(() => {}, () => {});
 
         localStorage.setItem('mboko_jobs_user', JSON.stringify(userData));
         onLoginSuccess(userData);
         onClose();
       } else {
-        const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
-        const firebaseUser = userCredential.user;
-        const idToken = await firebaseUser.getIdToken();
+        // STRICT LOGIN: only previously registered Supabase accounts can sign in
+        const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
 
-        const [userSnap, meRes] = await Promise.all([
-          getDoc(doc(db, 'users', firebaseUser.uid)).catch(() => null),
+        if (signInErr || !signInData.session || !signInData.user) {
+          const msg = signInErr?.message || '';
+          if (/email not confirmed/i.test(msg)) {
+            setErrorMsg(
+              'Votre adresse email n’est pas encore confirmée. Ouvrez le lien reçu dans votre boîte mail pour activer votre compte.'
+            );
+          } else {
+            setErrorMsg(
+              "Compte introuvable ou mot de passe incorrect. Si vous n'êtes pas encore inscrit, cliquez sur « Inscrivez-vous gratuitement »."
+            );
+          }
+          return;
+        }
+
+        const sbUser = signInData.user;
+        const accessToken = signInData.session.access_token;
+        const meta = (sbUser.user_metadata || {}) as Record<string, any>;
+
+        const [meRes, trackRes] = await Promise.all([
           fetch('/api/company-verification/me', {
-            headers: { Authorization: `Bearer ${idToken}` },
+            headers: { Authorization: `Bearer ${accessToken}` },
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null),
+          fetch('/api/auth/track-login', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${accessToken}`,
+            },
+            body: JSON.stringify({}),
           })
             .then((r) => (r.ok ? r.json() : null))
             .catch(() => null),
         ]);
 
-        const isAdmin =
-          isVerifiedSuperAdminEmail(firebaseUser.email, firebaseUser.emailVerified) ||
-          Boolean(meRes?.isSuperAdmin);
+        const isAdmin = isVerifiedSuperAdminEmail(sbUser.email) || Boolean(meRes?.isSuperAdmin);
+        const tracked = trackRes?.profile || {};
 
-        if (!isAdmin && (!userSnap || !userSnap.exists())) {
-          await signOut(auth).catch(() => {});
-          setIsSignUp(true);
-          setErrorMsg(
-            "Aucun compte inscrit trouvé pour cet email. Veuillez d'abord finaliser votre inscription ci-dessous."
-          );
-          return;
-        }
-
-        let userData: UserProfile;
-        if (userSnap && userSnap.exists()) {
-          const existing = userSnap.data() as UserProfile;
-          const nextLoginCount = (typeof existing.loginCount === 'number' ? existing.loginCount : 0) + 1;
-          userData = {
-            ...existing,
-            id: firebaseUser.uid,
-            role: isAdmin ? 'superadmin' : existing.role,
-            lastLoginAt: nowIso,
-            loginCount: nextLoginCount,
-          };
-          setDoc(
-            doc(db, 'users', firebaseUser.uid),
-            isAdmin && existing.role !== 'superadmin'
-              ? { ...userData, role: 'superadmin' }
-              : { lastLoginAt: nowIso, loginCount: nextLoginCount },
-            { merge: true }
-          ).catch(() => {});
-        } else {
-          userData = {
-            id: firebaseUser.uid,
-            name: firebaseUser.displayName || 'Super Admin Mboko',
-            email: firebaseUser.email || email.trim(),
-            role: 'superadmin',
-            phone,
-            city,
-            avatarUrl: '',
-            createdAt: nowIso,
-            lastLoginAt: nowIso,
-            loginCount: 1,
-          };
-          setDoc(doc(db, 'users', firebaseUser.uid), userData, { merge: true }).catch(() => {});
-        }
+        const userData: UserProfile = {
+          id: sbUser.id,
+          name:
+            tracked.name ||
+            meta.name ||
+            sbUser.email?.split('@')[0] ||
+            (isAdmin ? 'Super Admin Mboko' : 'Utilisateur Mboko'),
+          email: sbUser.email || cleanEmail,
+          role: isAdmin
+            ? 'superadmin'
+            : tracked.role === 'entreprise' || meta.role === 'entreprise'
+              ? 'entreprise'
+              : 'candidat',
+          phone: tracked.phone || meta.phone || '',
+          city: tracked.city || meta.city || 'Douala',
+          specialtyOrSector: tracked.specialtyOrSector || meta.specialtyOrSector || '',
+          avatarUrl: meta.avatarUrl || '',
+          rccmNumber: tracked.rccmNumber || meta.rccmNumber || '',
+          createdAt: tracked.createdAt || meta.createdAt || sbUser.created_at || nowIso,
+          lastLoginAt: tracked.lastLoginAt || nowIso,
+          loginCount: typeof tracked.loginCount === 'number' ? tracked.loginCount : 1,
+          verificationStatus: tracked.verificationStatus || meta.verificationStatus,
+          verificationNote: tracked.verificationNote || meta.verificationNote || '',
+        };
 
         if (meRes?.verification) {
           userData.verificationStatus = meRes.verification.status;
           userData.verificationDocUrl = meRes.verification.docUrl;
           userData.verificationDocName = meRes.verification.docOriginalName;
-          userData.verificationNote = meRes.verification.reviewNote;
+          userData.verificationNote = meRes.verification.reviewNote || '';
+          userData.rccmNumber = meRes.verification.rccmNumber || userData.rccmNumber || '';
+        } else if (userData.role === 'entreprise' && !userData.verificationStatus) {
+          userData.verificationStatus = 'unsubmitted';
         }
 
         localStorage.setItem('mboko_jobs_user', JSON.stringify(userData));
@@ -319,214 +374,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         onClose();
       }
     } catch (err: any) {
-      console.error('Auth error:', err);
-      if (err.code === 'auth/email-already-in-use') {
-        setErrorMsg('Cet email est déjà inscrit. Veuillez vous connecter.');
-      } else if (
-        err.code === 'auth/wrong-password' ||
-        err.code === 'auth/invalid-credential' ||
-        err.code === 'auth/user-not-found'
-      ) {
-        setErrorMsg(
-          "Compte introuvable ou mot de passe incorrect. Si vous n'êtes pas encore inscrit, cliquez sur « Inscrivez-vous gratuitement »."
-        );
-      } else if (err.code === 'auth/weak-password') {
-        setErrorMsg('Le mot de passe doit contenir au moins 6 caractères.');
-      } else if (err.code === 'auth/invalid-email') {
-        setErrorMsg('Adresse email invalide.');
-      } else {
-        setErrorMsg(err.message || 'Une erreur est survenue lors de la connexion.');
-      }
-    } finally {
-      setRegistrationInProgress(false);
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleGoogleSignIn = async () => {
-    setErrorMsg('');
-
-    if (isSignUp) {
-      const validationErr = validateRegistrationFields(false);
-      if (validationErr) {
-        setErrorMsg(validationErr);
-        return;
-      }
-    }
-
-    setIsSubmitting(true);
-    setRegistrationInProgress(true);
-
-    try {
-      const nowIso = new Date().toISOString();
-      const provider = new GoogleAuthProvider();
-      const userCredential = await signInWithPopup(auth, provider);
-      const firebaseUser = userCredential.user;
-      const additionalInfo = getAdditionalUserInfo(userCredential);
-      const idToken = await firebaseUser.getIdToken();
-
-      const [userSnap, meRes] = await Promise.all([
-        getDoc(doc(db, 'users', firebaseUser.uid)).catch(() => null),
-        fetch('/api/company-verification/me', {
-          headers: { Authorization: `Bearer ${idToken}` },
-        })
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null),
-      ]);
-
-      const isAdmin =
-        isVerifiedSuperAdminEmail(firebaseUser.email, firebaseUser.emailVerified) ||
-        Boolean(meRes?.isSuperAdmin);
-
-      // STRICT RULE: Nobody can log in without prior registration (except verified Super Admin)
-      if (!isSignUp && !isAdmin && (!userSnap || !userSnap.exists())) {
-        const prefillName = firebaseUser.displayName || '';
-        const prefillEmail = firebaseUser.email || '';
-
-        if (additionalInfo?.isNewUser) {
-          await firebaseUser.delete().catch(() => signOut(auth).catch(() => {}));
-        } else {
-          await signOut(auth).catch(() => {});
-        }
-
-        if (prefillName && !name) setName(prefillName);
-        if (prefillEmail && !email) setEmail(prefillEmail);
-        setIsSignUp(true);
-        setErrorMsg(
-          "Vous n'êtes pas encore inscrit sur Mboko Jobs. Veuillez d'abord remplir le formulaire d'inscription ci-dessous (Téléphone WhatsApp, Ville, Spécialité/Secteur)."
-        );
-        return;
-      }
-
-      let userData: UserProfile;
-      if (userSnap && userSnap.exists()) {
-        const existing = userSnap.data() as UserProfile;
-        const nextLoginCount = (typeof existing.loginCount === 'number' ? existing.loginCount : 0) + 1;
-        userData = {
-          ...existing,
-          id: firebaseUser.uid,
-          role: isAdmin ? 'superadmin' : existing.role,
-          avatarUrl: existing.avatarUrl || firebaseUser.photoURL || '',
-          lastLoginAt: nowIso,
-          loginCount: nextLoginCount,
-        };
-        setDoc(
-          doc(db, 'users', firebaseUser.uid),
-          isAdmin && existing.role !== 'superadmin'
-            ? { ...userData, role: 'superadmin' }
-            : { lastLoginAt: nowIso, loginCount: nextLoginCount },
-          { merge: true }
-        ).catch(() => {});
-      } else if (isAdmin) {
-        userData = {
-          id: firebaseUser.uid,
-          name: firebaseUser.displayName || 'Super Admin Mboko',
-          email: firebaseUser.email || '',
-          role: 'superadmin',
-          phone: firebaseUser.phoneNumber || '+237 600000000',
-          city: city || 'Douala',
-          avatarUrl: firebaseUser.photoURL || '',
-          createdAt: nowIso,
-          lastLoginAt: nowIso,
-          loginCount: 1,
-        };
-        setDoc(doc(db, 'users', firebaseUser.uid), userData, { merge: true }).catch(() => {});
-      } else {
-        // Explicit Google Sign-Up with validated registration form fields
-        const displayName = name.trim() || firebaseUser.displayName || 'Utilisateur Mboko';
-        let verificationMeta: {
-          verificationStatus?: 'pending' | 'approved' | 'rejected' | 'unsubmitted';
-          verificationDocUrl?: string;
-          verificationDocName?: string;
-        } = {};
-
-        if (role === 'entreprise' && verificationFile) {
-          const formData = new FormData();
-          formData.append('verificationDoc', verificationFile);
-          formData.append('companyName', displayName);
-          formData.append('phone', phone.trim());
-          formData.append('city', city);
-          formData.append('sector', sector.trim());
-          formData.append('rccmNumber', rccmNumber.trim());
-
-          const uploadRes = await fetch('/api/company-verification/upload', {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${idToken}`,
-            },
-            body: formData,
-          });
-          const uploadData = await uploadRes.json().catch(() => null);
-          if (!uploadRes.ok || !uploadData?.success) {
-            throw new Error(
-              uploadData?.message || "Échec de l'envoi du justificatif d'entreprise."
-            );
-          }
-
-          verificationMeta = {
-            verificationStatus: 'pending',
-            verificationDocUrl: uploadData.verification?.docUrl || '',
-            verificationDocName: uploadData.verification?.docOriginalName || verificationFile.name,
-          };
-
-          await mirrorCompanyVerificationToFirestore({
-            uid: firebaseUser.uid,
-            companyName: displayName,
-            email: firebaseUser.email || '',
-            phone: phone.trim(),
-            city,
-            sector: sector.trim(),
-            rccmNumber: rccmNumber.trim(),
-            docUrl: verificationMeta.verificationDocUrl || '',
-            docOriginalName: verificationMeta.verificationDocName || verificationFile.name,
-            docFilename: uploadData.verification?.docFilename,
-            docMimeType: uploadData.verification?.docMimeType || verificationFile.type,
-          });
-        }
-
-        userData = {
-          id: firebaseUser.uid,
-          name: displayName,
-          email: firebaseUser.email || '',
-          role,
-          phone: phone.trim(),
-          city: city || 'Douala',
-          specialtyOrSector: sector.trim(),
-          avatarUrl: firebaseUser.photoURL || '',
-          rccmNumber: rccmNumber.trim() || '',
-          createdAt: nowIso,
-          lastLoginAt: nowIso,
-          loginCount: 1,
-          ...verificationMeta,
-        };
-        await setDoc(doc(db, 'users', firebaseUser.uid), userData, { merge: true });
-      }
-
-      if (meRes?.verification) {
-        userData.verificationStatus = meRes.verification.status;
-        userData.verificationDocUrl = meRes.verification.docUrl;
-        userData.verificationDocName = meRes.verification.docOriginalName;
-        userData.verificationNote = meRes.verification.reviewNote;
-      } else if (userData.role === 'entreprise' && !userData.verificationStatus) {
-        userData.verificationStatus = 'unsubmitted';
-      }
-
-      localStorage.setItem('mboko_jobs_user', JSON.stringify(userData));
-      onLoginSuccess(userData);
-      onClose();
-    } catch (err: any) {
-      console.error('Google Sign-In Error:', err);
-      if (err.code === 'auth/popup-closed-by-user') {
-        setErrorMsg('La fenêtre de connexion Google a été fermée.');
-      } else if (err.code === 'auth/popup-blocked') {
-        setErrorMsg('Pop-up bloqué par le navigateur. Veuillez autoriser les pop-ups.');
-      } else if (err.code === 'auth/unauthorized-domain') {
-        setErrorMsg(
-          `Domaine non autorisé dans Firebase Auth (${window.location.hostname}). Ajoutez-le dans Firebase Console > Authentication > Settings > Authorized domains.`
-        );
-      } else {
-        setErrorMsg(err.message || 'Erreur lors de la connexion Google.');
-      }
+      console.error('Supabase Auth error:', err);
+      setErrorMsg(err?.message || 'Une erreur est survenue lors de la connexion.');
     } finally {
       setRegistrationInProgress(false);
       setIsSubmitting(false);
@@ -568,42 +417,51 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </h2>
             <p className="text-xs text-slate-500 font-medium">
               {isSignUp
-                ? 'Rejoignez le réseau emploi vérifié au Cameroun'
-                : 'Accédez à votre espace candidat, entreprise ou administration'}
+                ? 'Inscription sécurisée sur le réseau emploi vérifié au Cameroun'
+                : 'Connectez-vous avec votre compte inscrit (Candidat, Entreprise ou Admin)'}
             </p>
           </div>
 
-          {/* Role selector tab */}
-          <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl border border-slate-200/80">
-            <button
-              type="button"
-              onClick={() => setRole('candidat')}
-              className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
-                role === 'candidat'
-                  ? 'bg-white text-slate-900 shadow-sm border border-emerald-300'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <User className="w-4 h-4 text-emerald-600" />
-              <span>Candidat</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setRole('entreprise')}
-              className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
-                role === 'entreprise'
-                  ? 'bg-white text-slate-900 shadow-sm border border-emerald-300'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Building2 className="w-4 h-4 text-emerald-600" />
-              <span>Entreprise / PME</span>
-            </button>
-          </div>
+          {/* Role selector tab (visible on registration to pick Candidat vs Entreprise) */}
+          {isSignUp && (
+            <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl border border-slate-200/80">
+              <button
+                type="button"
+                onClick={() => setRole('candidat')}
+                className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
+                  role === 'candidat'
+                    ? 'bg-white text-slate-900 shadow-sm border border-emerald-300'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <User className="w-4 h-4 text-emerald-600" />
+                <span>Candidat</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRole('entreprise')}
+                className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
+                  role === 'entreprise'
+                    ? 'bg-white text-slate-900 shadow-sm border border-emerald-300'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Building2 className="w-4 h-4 text-emerald-600" />
+                <span>Entreprise / PME</span>
+              </button>
+            </div>
+          )}
 
           {errorMsg && (
             <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xl text-center">
               {errorMsg}
+            </div>
+          )}
+
+          {infoMsg && (
+            <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold rounded-xl flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>{infoMsg}</span>
             </div>
           )}
 
@@ -612,7 +470,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {isSignUp && (
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {role === 'candidat' ? 'Nom et Prénom' : 'Raison Sociale / Nom Entreprise *'}
+                  {role === 'candidat' ? 'Nom et Prénom *' : 'Raison Sociale / Nom Entreprise *'}
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
@@ -631,7 +489,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             )}
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Adresse Email</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Adresse Email *
+              </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input
@@ -646,14 +506,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Mot de Passe</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Mot de Passe *
+              </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder="•••••••• (min. 6 caractères)"
                   className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white transition"
                   required
                 />
@@ -826,48 +688,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </>
               )}
             </button>
-
-            <div className="relative my-2.5">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-slate-200"></div>
-              </div>
-              <div className="relative flex justify-center text-[10px] uppercase">
-                <span className="bg-white px-3 text-slate-400 font-bold tracking-wider">
-                  Ou connexion rapide
-                </span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              disabled={isSubmitting}
-              className="w-full py-2.5 px-4 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 font-bold rounded-xl text-xs shadow-xs transition flex items-center justify-center gap-2.5 cursor-pointer hover:border-slate-400 disabled:opacity-60"
-            >
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                <path
-                  fill="#4285F4"
-                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                />
-              </svg>
-              <span>
-                {isSignUp
-                  ? "S'inscrire avec Google (formulaire complété)"
-                  : 'Se connecter avec Google (compte inscrit)'}
-              </span>
-            </button>
           </form>
 
           <div className="text-center pt-1">
@@ -876,6 +696,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               onClick={() => {
                 setIsSignUp(!isSignUp);
                 setErrorMsg('');
+                setInfoMsg('');
               }}
               className="text-xs text-slate-600 font-semibold hover:text-emerald-700 transition underline cursor-pointer"
             >

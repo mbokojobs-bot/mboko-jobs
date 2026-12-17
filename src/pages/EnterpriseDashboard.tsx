@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { addDoc, collection } from 'firebase/firestore';
 import {
   Building2,
   CheckCircle2,
@@ -23,7 +22,6 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { db } from '../lib/firebase';
 import {
   CAMEROON_CONTRACT_TYPES,
   CAMEROON_SECTORS,
@@ -216,15 +214,6 @@ export const EnterpriseDashboard: React.FC<EnterpriseDashboardProps> = ({
           text: data?.message || 'Publication refusée. Vérifiez la validation de votre compte.',
         });
         return;
-      }
-
-      try {
-        await addDoc(collection(db, 'opportunities'), {
-          ...data.opportunity,
-          createdAt: new Date().toISOString(),
-        });
-      } catch {
-        // Non-blocking Firestore sync
       }
 
       setToast({

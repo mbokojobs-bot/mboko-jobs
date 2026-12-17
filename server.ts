@@ -34,8 +34,10 @@ import {
 } from "./src/server/emailService";
 import {
   insertIntoSupabase,
+  upsertIntoSupabase,
   selectFromSupabase,
   getSupabaseClient,
+  getSupabaseAdminClient,
   hasSupabaseAdminKey,
 } from "./src/server/supabaseClient";
 import {
@@ -47,7 +49,7 @@ import {
   SUPERADMIN_EMAIL,
 } from "./src/server/authMiddleware";
 import {
-  getPublicVapidKey,
+  ensureVapidReady,
   getSubscriptionCount,
   removePushSubscription,
   savePushSubscription,
@@ -92,6 +94,7 @@ const eventRegistrationsStore: EventRegistration[] = [];
 const eventProposalsStore: EventProposal[] = [];
 const opportunitiesStore: any[] = [];
 const companyVerificationsStore = new Map<string, CompanyVerificationRecord>();
+const registeredAccountsStore = new Map<string, any>();
 const statsStore = { ...initialStats };
 
 export interface PlatformNotification {
@@ -588,13 +591,404 @@ export function createApiApp(): express.Express {
   });
 
   // ==========================================
+  // SUPABASE AUTH REGISTRATION & ACCOUNT DIRECTORY
+  // ==========================================
+  app.post("/api/auth/register", async (req, res) => {
+    try {
+      const {
+        email,
+        password,
+        name,
+        phone,
+        city,
+        specialtyOrSector,
+        role,
+        rccmNumber,
+      } = req.body || {};
+
+      const cleanEmail = String(email || "").trim().toLowerCase();
+      const cleanPassword = String(password || "");
+      const cleanName = String(name || "").trim();
+      const cleanPhone = String(phone || "").trim();
+      const cleanCity = String(city || "Douala").trim();
+      const cleanSector = String(specialtyOrSector || "").trim();
+
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({
+          success: false,
+          message: "Adresse email invalide.",
+        });
+      }
+      if (cleanPassword.length < 6) {
+        return res.status(400).json({
+          success: false,
+          message: "Le mot de passe doit contenir au moins 6 caractères.",
+        });
+      }
+      if (cleanName.length < 2) {
+        return res.status(400).json({
+          success: false,
+          message: "Veuillez saisir votre nom complet ou raison sociale.",
+        });
+      }
+      if (cleanPhone.replace(/\D/g, "").length < 8) {
+        return res.status(400).json({
+          success: false,
+          message: "Veuillez saisir un numéro de téléphone WhatsApp valide.",
+        });
+      }
+      if (cleanSector.length < 2) {
+        return res.status(400).json({
+          success: false,
+          message: "Veuillez préciser votre spécialité ou secteur d'activité.",
+        });
+      }
+
+      const resolvedRole =
+        cleanEmail === SUPERADMIN_EMAIL
+          ? "superadmin"
+          : role === "entreprise"
+            ? "entreprise"
+            : "candidat";
+
+      const adminClient = getSupabaseAdminClient();
+      if (!adminClient) {
+        return res.json({
+          success: false,
+          fallbackClientSignUp: true,
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      const verificationStatus = resolvedRole === "entreprise" ? "unsubmitted" : null;
+
+      const userMeta = {
+        name: cleanName,
+        role: resolvedRole,
+        phone: cleanPhone,
+        city: cleanCity,
+        specialtyOrSector: cleanSector,
+        rccmNumber: rccmNumber ? String(rccmNumber).trim() : "",
+        verificationStatus: verificationStatus || undefined,
+        createdAt: nowIso,
+        lastLoginAt: nowIso,
+        loginCount: 1,
+      };
+
+      const { data: created, error: createError } = await adminClient.auth.admin.createUser({
+        email: cleanEmail,
+        password: cleanPassword,
+        email_confirm: true,
+        user_metadata: userMeta,
+      });
+
+      if (createError || !created?.user) {
+        const msg = createError?.message || "";
+        if (/already been registered|already exists|duplicate/i.test(msg)) {
+          return res.status(409).json({
+            success: false,
+            code: "email_exists",
+            message: "Cet email est déjà inscrit. Veuillez vous connecter.",
+          });
+        }
+        return res.status(400).json({
+          success: false,
+          message: msg || "Impossible de créer le compte sur Supabase.",
+        });
+      }
+
+      const uid = created.user.id;
+      const profileRecord = {
+        id: uid,
+        name: cleanName,
+        email: cleanEmail,
+        role: resolvedRole,
+        phone: cleanPhone,
+        city: cleanCity,
+        specialtyOrSector: cleanSector,
+        rccmNumber: rccmNumber ? String(rccmNumber).trim() : "",
+        verificationStatus: verificationStatus || undefined,
+        createdAt: nowIso,
+        lastLoginAt: nowIso,
+        loginCount: 1,
+      };
+
+      registeredAccountsStore.set(uid, profileRecord);
+
+      await upsertIntoSupabase(
+        "profiles",
+        {
+          id: uid,
+          name: cleanName,
+          email: cleanEmail,
+          role: resolvedRole,
+          phone: cleanPhone,
+          city: cleanCity,
+          specialty_or_sector: cleanSector,
+          rccm_number: profileRecord.rccmNumber || null,
+          verification_status: verificationStatus,
+          created_at: nowIso,
+          last_login_at: nowIso,
+          login_count: 1,
+        },
+        "id"
+      ).catch(() => {});
+
+      res.status(201).json({
+        success: true,
+        autoConfirmed: true,
+        user: profileRecord,
+      });
+    } catch (err) {
+      console.error("Error in POST /api/auth/register:", err);
+      res.status(500).json({
+        success: false,
+        message: "Erreur serveur lors de la création du compte.",
+      });
+    }
+  });
+
+  app.post("/api/auth/track-login", requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const authUser = req.authUser!;
+      const nowIso = new Date().toISOString();
+      const body = req.body || {};
+
+      const isAdmin = isSuperAdminUser(authUser);
+      const cached = registeredAccountsStore.get(authUser.uid);
+
+      let existingMeta: Record<string, any> = {};
+      const adminClient = getSupabaseAdminClient();
+      if (adminClient) {
+        const { data: userRes } = await adminClient.auth.admin
+          .getUserById(authUser.uid)
+          .catch(() => ({ data: null }));
+        if (userRes?.user?.user_metadata) {
+          existingMeta = userRes.user.user_metadata as Record<string, any>;
+        }
+      }
+
+      const prevCount =
+        typeof existingMeta.loginCount === "number"
+          ? existingMeta.loginCount
+          : typeof cached?.loginCount === "number"
+            ? cached.loginCount
+            : 0;
+      const nextCount = prevCount + 1;
+
+      const resolvedRole = isAdmin
+        ? "superadmin"
+        : existingMeta.role || cached?.role || (body.role === "entreprise" ? "entreprise" : "candidat");
+
+      const profileRecord = {
+        id: authUser.uid,
+        name:
+          existingMeta.name ||
+          cached?.name ||
+          String(body.name || "").trim() ||
+          authUser.name ||
+          (isAdmin ? "Super Admin Mboko" : "Utilisateur Mboko"),
+        email: authUser.email || existingMeta.email || "",
+        role: resolvedRole,
+        phone: existingMeta.phone || cached?.phone || String(body.phone || "").trim() || "",
+        city: existingMeta.city || cached?.city || String(body.city || "").trim() || "Douala",
+        specialtyOrSector:
+          existingMeta.specialtyOrSector ||
+          cached?.specialtyOrSector ||
+          String(body.specialtyOrSector || "").trim() ||
+          "",
+        rccmNumber: existingMeta.rccmNumber || cached?.rccmNumber || "",
+        verificationStatus: existingMeta.verificationStatus || cached?.verificationStatus,
+        verificationNote: existingMeta.verificationNote || cached?.verificationNote || "",
+        createdAt: existingMeta.createdAt || cached?.createdAt || nowIso,
+        lastLoginAt: nowIso,
+        loginCount: nextCount,
+      };
+
+      registeredAccountsStore.set(authUser.uid, profileRecord);
+
+      if (adminClient) {
+        await adminClient.auth.admin
+          .updateUserById(authUser.uid, {
+            user_metadata: {
+              ...existingMeta,
+              ...profileRecord,
+            },
+          })
+          .catch(() => {});
+      }
+
+      await upsertIntoSupabase(
+        "profiles",
+        {
+          id: profileRecord.id,
+          name: profileRecord.name,
+          email: profileRecord.email,
+          role: profileRecord.role,
+          phone: profileRecord.phone,
+          city: profileRecord.city,
+          specialty_or_sector: profileRecord.specialtyOrSector,
+          rccm_number: profileRecord.rccmNumber || null,
+          verification_status: profileRecord.verificationStatus || null,
+          verification_note: profileRecord.verificationNote || null,
+          created_at: profileRecord.createdAt,
+          last_login_at: profileRecord.lastLoginAt,
+          login_count: profileRecord.loginCount,
+        },
+        "id"
+      ).catch(() => {});
+
+      res.json({ success: true, profile: profileRecord });
+    } catch (err) {
+      console.error("Error in POST /api/auth/track-login:", err);
+      res.status(500).json({ success: false });
+    }
+  });
+
+  app.get(
+    "/api/superadmin/accounts",
+    requireSuperAdmin,
+    async (_req: AuthenticatedRequest, res) => {
+      try {
+        const merged = new Map<string, any>();
+
+        // 1. In-memory recent cache
+        for (const [uid, acc] of registeredAccountsStore.entries()) {
+          merged.set(uid, acc);
+        }
+
+        // 2. Supabase SQL `profiles` table (if created)
+        const profilesDb = await selectFromSupabase<any>("profiles", "created_at", 1000);
+        if (profilesDb.ok && Array.isArray(profilesDb.data)) {
+          for (const row of profilesDb.data) {
+            if (!row?.id) continue;
+            merged.set(row.id, {
+              id: row.id,
+              name: row.name || "Utilisateur Mboko",
+              email: row.email || "",
+              role: row.role || "candidat",
+              phone: row.phone || "",
+              city: row.city || "Douala",
+              specialtyOrSector: row.specialty_or_sector || "",
+              rccmNumber: row.rccm_number || "",
+              verificationStatus: row.verification_status || undefined,
+              verificationNote: row.verification_note || "",
+              createdAt: row.created_at || undefined,
+              lastLoginAt: row.last_login_at || row.created_at || undefined,
+              loginCount: typeof row.login_count === "number" ? row.login_count : 1,
+            });
+          }
+        }
+
+        // 3. Supabase Auth Admin listUsers (always works even before SQL schema is executed!)
+        const adminClient = getSupabaseAdminClient();
+        if (adminClient) {
+          const { data: usersList } = await adminClient.auth.admin
+            .listUsers({ page: 1, perPage: 1000 })
+            .catch(() => ({ data: null }));
+          if (usersList?.users && Array.isArray(usersList.users)) {
+            for (const u of usersList.users) {
+              const meta = (u.user_metadata || {}) as Record<string, any>;
+              const existing = merged.get(u.id) || {};
+              const email = (u.email || existing.email || "").toLowerCase();
+              const resolvedRole =
+                email === SUPERADMIN_EMAIL
+                  ? "superadmin"
+                  : existing.role || meta.role || "candidat";
+
+              merged.set(u.id, {
+                id: u.id,
+                name: existing.name || meta.name || email.split("@")[0] || "Utilisateur Mboko",
+                email: u.email || existing.email || "",
+                role: resolvedRole,
+                phone: existing.phone || meta.phone || "",
+                city: existing.city || meta.city || "Douala",
+                specialtyOrSector: existing.specialtyOrSector || meta.specialtyOrSector || "",
+                rccmNumber: existing.rccmNumber || meta.rccmNumber || "",
+                verificationStatus: existing.verificationStatus || meta.verificationStatus,
+                verificationNote: existing.verificationNote || meta.verificationNote || "",
+                createdAt: existing.createdAt || meta.createdAt || u.created_at,
+                lastLoginAt:
+                  existing.lastLoginAt || meta.lastLoginAt || u.last_sign_in_at || u.created_at,
+                loginCount:
+                  typeof existing.loginCount === "number"
+                    ? existing.loginCount
+                    : typeof meta.loginCount === "number"
+                      ? meta.loginCount
+                      : 1,
+              });
+            }
+          }
+        }
+
+        // 4. Merge latest company verification statuses into enterprise accounts
+        const verifications = await listAllCompanyVerifications();
+        for (const v of verifications) {
+          const acc = merged.get(v.uid);
+          if (acc) {
+            merged.set(v.uid, {
+              ...acc,
+              verificationStatus: v.status,
+              verificationDocUrl: v.docUrl,
+              verificationDocName: v.docOriginalName,
+              verificationNote: v.reviewNote || acc.verificationNote || "",
+              rccmNumber: v.rccmNumber || acc.rccmNumber || "",
+            });
+          } else {
+            merged.set(v.uid, {
+              id: v.uid,
+              name: v.companyName,
+              email: v.email,
+              role: "entreprise",
+              phone: v.phone,
+              city: v.city,
+              specialtyOrSector: v.sector,
+              rccmNumber: v.rccmNumber || "",
+              verificationStatus: v.status,
+              verificationDocUrl: v.docUrl,
+              verificationDocName: v.docOriginalName,
+              verificationNote: v.reviewNote || "",
+              createdAt: v.submittedAt,
+              lastLoginAt: v.submittedAt,
+              loginCount: 1,
+            });
+          }
+        }
+
+        const accounts = Array.from(merged.values()).sort(
+          (a, b) =>
+            new Date(b.lastLoginAt || b.createdAt || 0).getTime() -
+            new Date(a.lastLoginAt || a.createdAt || 0).getTime()
+        );
+
+        res.json({ success: true, accounts });
+      } catch (err) {
+        console.error("Error in GET /api/superadmin/accounts:", err);
+        res.status(500).json({
+          success: false,
+          message: "Impossible de charger la liste des comptes inscrits.",
+        });
+      }
+    }
+  );
+
+  // ==========================================
   // WEB PUSH NOTIFICATIONS (VAPID / SERVICE WORKER)
   // ==========================================
-  app.get("/api/push/vapid-public-key", (_req, res) => {
-    res.json({
-      success: true,
-      publicKey: getPublicVapidKey(),
-    });
+  app.get("/api/push/vapid-public-key", async (_req, res) => {
+    try {
+      const publicKey = await ensureVapidReady();
+      res.json({
+        success: true,
+        publicKey,
+      });
+    } catch (err) {
+      console.error("Error in /api/push/vapid-public-key:", err);
+      res.status(500).json({
+        success: false,
+        message: "Impossible d'initialiser les clés Web Push.",
+      });
+    }
   });
 
   app.post("/api/push/subscribe", async (req, res) => {
@@ -977,6 +1371,41 @@ export function createApiApp(): express.Express {
               reviewed_by: updatedRecord.reviewedBy,
             })
             .eq("uid", targetUid);
+
+          await supabase
+            .from("profiles")
+            .update({
+              verification_status: nextStatus,
+              verification_note: updatedRecord.reviewNote || null,
+            })
+            .eq("id", targetUid);
+        }
+
+        const adminClient = getSupabaseAdminClient();
+        if (adminClient) {
+          const { data: uRes } = await adminClient.auth.admin
+            .getUserById(targetUid)
+            .catch(() => ({ data: null }));
+          if (uRes?.user) {
+            await adminClient.auth.admin
+              .updateUserById(targetUid, {
+                user_metadata: {
+                  ...(uRes.user.user_metadata || {}),
+                  verificationStatus: nextStatus,
+                  verificationNote: updatedRecord.reviewNote || "",
+                },
+              })
+              .catch(() => {});
+          }
+        }
+
+        const cachedAcc = registeredAccountsStore.get(targetUid);
+        if (cachedAcc) {
+          registeredAccountsStore.set(targetUid, {
+            ...cachedAcc,
+            verificationStatus: nextStatus,
+            verificationNote: updatedRecord.reviewNote || "",
+          });
         }
 
         const approved = nextStatus === "approved";
@@ -1060,12 +1489,62 @@ export function createApiApp(): express.Express {
         : [];
 
     const activeMemoryOpps = opportunitiesStore.filter((o) => o.status !== "paused");
+    const seen = new Set<string>();
+    const combined = [...activeMemoryOpps, ...dbOpps].filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
 
     res.json({
       success: true,
-      opportunities: [...activeMemoryOpps, ...dbOpps],
+      opportunities: combined,
     });
   });
+
+  app.get(
+    "/api/superadmin/opportunities",
+    requireSuperAdmin,
+    async (_req: AuthenticatedRequest, res) => {
+      const dbRes = await selectFromSupabase("opportunities", "created_at", 300);
+      const dbOpps =
+        dbRes.ok && dbRes.data
+          ? dbRes.data.map((o: any) => ({
+              id: o.id,
+              title: o.title,
+              organization: o.organization,
+              type: o.type,
+              sector: o.sector || undefined,
+              location: o.location,
+              deadline: o.deadline || "Non précisée",
+              publishedAt: "Récemment",
+              contractType: o.contract_type,
+              salaryOrStipend: o.salary_or_stipend,
+              degreeRequired: o.degree_required,
+              description: o.description,
+              requirements: Array.isArray(o.requirements) ? o.requirements : [],
+              whatsAppContact: o.whatsapp_contact || "237699001122",
+              isHot: Boolean(o.is_hot),
+              ownerUid: o.owner_uid || undefined,
+              authorEmail: o.author_email || undefined,
+              status: o.status || "active",
+              createdAt: o.created_at,
+            }))
+          : [];
+
+      const seen = new Set<string>();
+      const combined = [...opportunitiesStore, ...dbOpps].filter((item) => {
+        if (seen.has(item.id)) return false;
+        seen.add(item.id);
+        return true;
+      });
+
+      res.json({
+        success: true,
+        opportunities: combined,
+      });
+    }
+  );
 
   app.get("/api/company/opportunities", requireAuth, async (req: AuthenticatedRequest, res) => {
     const authUser = req.authUser!;
@@ -1237,16 +1716,30 @@ export function createApiApp(): express.Express {
         read: false,
       });
 
-      sendPushBroadcast({
-        title: `Nouvelle offre (${newOpp.contractType}) : ${newOpp.title}`,
-        body: notifSummary,
-        url: "/#/annonces-concours",
+      insertIntoSupabase("notifications", {
+        title: newOpp.title,
+        category: newOpp.type === "Concours" ? "Concours" : "Annonce Emploi",
+        summary: notifSummary,
+        is_read: false,
+        created_at: new Date().toISOString(),
       }).catch(() => {});
+
+      const shouldSendPush = req.body.sendPush !== false;
+      let pushSentCount = 0;
+      if (shouldSendPush) {
+        const pushRes = await sendPushBroadcast({
+          title: `Nouvelle offre (${newOpp.type}) : ${newOpp.title}`,
+          body: notifSummary,
+          url: "/#/annonces-concours",
+        }).catch(() => ({ sent: 0, failed: 0 }));
+        pushSentCount = pushRes.sent;
+      }
 
       res.status(201).json({
         success: true,
         message: "Opportunité publiée avec succès.",
         persistedInSupabase: dbRes.ok,
+        pushSentCount,
         opportunity: newOpp,
       });
     } catch (err) {

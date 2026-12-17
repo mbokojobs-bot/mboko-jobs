@@ -1,31 +1,5 @@
-import fs from 'fs';
-import path from 'path';
 import type { Request, Response, NextFunction } from 'express';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
-
-function resolveFirebaseProjectId(): string {
-  const fromEnv = process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID;
-  if (fromEnv && fromEnv.trim()) return fromEnv.trim();
-
-  try {
-    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(configPath)) {
-      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8')) as { projectId?: string };
-      if (parsed.projectId) return parsed.projectId;
-    }
-  } catch {
-    // Fallback to public Firebase project ID
-  }
-
-  return 'gen-lang-client-0583662114';
-}
-
-const FIREBASE_PROJECT_ID = resolveFirebaseProjectId();
-const FIREBASE_JWKS = createRemoteJWKSet(
-  new URL(
-    'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'
-  )
-);
+import { getSupabaseClient } from './supabaseClient';
 
 export const SUPERADMIN_EMAIL = (
   process.env.ADMIN_EMAIL || 'mbokojobs@gmail.com'
@@ -36,6 +10,7 @@ export interface AuthenticatedUser {
   email: string;
   emailVerified: boolean;
   name?: string;
+  role?: string;
 }
 
 export interface AuthenticatedRequest extends Request {
@@ -43,35 +18,37 @@ export interface AuthenticatedRequest extends Request {
 }
 
 export function isSuperAdminUser(user?: AuthenticatedUser | null): boolean {
-  if (!user) return false;
-  return (
-    user.email.toLowerCase() === SUPERADMIN_EMAIL &&
-    user.emailVerified === true
-  );
+  if (!user || !user.email) return false;
+  return user.email.trim().toLowerCase() === SUPERADMIN_EMAIL;
 }
 
-export async function verifyFirebaseTokenString(
+export async function verifySupabaseTokenString(
   token: string
 ): Promise<AuthenticatedUser | null> {
   if (!token || token.length < 20) return null;
+  const supabase = getSupabaseClient();
+  if (!supabase) return null;
+
   try {
-    const { payload } = await jwtVerify(token, FIREBASE_JWKS, {
-      issuer: `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`,
-      audience: FIREBASE_PROJECT_ID,
-    });
-    const uid =
-      typeof payload.user_id === 'string'
-        ? payload.user_id
-        : typeof payload.sub === 'string'
-          ? payload.sub
-          : '';
-    if (!uid) return null;
-    const email = typeof payload.email === 'string' ? payload.email : '';
-    const emailVerified = Boolean(payload.email_verified);
-    const name = typeof payload.name === 'string' ? payload.name : undefined;
-    return { uid, email, emailVerified, name };
+    const { data, error } = await supabase.auth.getUser(token);
+    if (error || !data?.user) {
+      return null;
+    }
+
+    const user = data.user;
+    const meta = (user.user_metadata || {}) as Record<string, any>;
+    const email = user.email || '';
+    const emailVerified = Boolean(user.email_confirmed_at || user.confirmed_at);
+
+    return {
+      uid: user.id,
+      email,
+      emailVerified,
+      name: typeof meta.name === 'string' ? meta.name : undefined,
+      role: email.toLowerCase() === SUPERADMIN_EMAIL ? 'superadmin' : meta.role,
+    };
   } catch (err) {
-    console.warn('[AUTH] Invalid Firebase ID token:', err instanceof Error ? err.message : err);
+    console.warn('[AUTH] Invalid Supabase access token:', err instanceof Error ? err.message : err);
     return null;
   }
 }
@@ -82,7 +59,7 @@ export async function extractAuthUser(
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) return null;
   const token = header.slice(7).trim();
-  return verifyFirebaseTokenString(token);
+  return verifySupabaseTokenString(token);
 }
 
 export async function requireAuth(

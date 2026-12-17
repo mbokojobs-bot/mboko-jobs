@@ -11,8 +11,6 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useAuth } from '../context/AuthContext';
-import { collection, addDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { APP_IMAGES } from '../lib/images';
 
 export const DemandesEntreprises: React.FC = () => {
@@ -121,19 +119,6 @@ export const DemandesEntreprises: React.FC = () => {
           data?.message || "Erreur serveur lors de l'enregistrement de votre demande."
         );
         return;
-      }
-
-      try {
-        await addDoc(collection(db, 'employer_requests'), {
-          ...formData,
-          userId: currentUser.id,
-          userEmail: currentUser.email,
-          descriptionFileName: descFile ? descFile.name : null,
-          createdAt: new Date().toISOString(),
-          status: 'Reçue - En cours de qualification RH',
-        });
-      } catch (dbErr) {
-        console.warn('Sauvegarde Firestore effectuée avec avertissement:', dbErr);
       }
 
       setSuccessData({

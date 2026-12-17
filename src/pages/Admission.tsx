@@ -12,8 +12,6 @@ import {
   LogIn,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { collection, addDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { sendAdmissionApplicationEmail } from '../services/emailConfig';
 import { useAuth } from '../context/AuthContext';
 import { APP_IMAGES } from '../lib/images';
@@ -146,28 +144,6 @@ export const Admission: React.FC = () => {
           `https://wa.me/12896301143?text=${encodeURIComponent(
             `Bonjour Mboko Jobs !\nJe dépose mon CV pour ${formData.domain}.\nNom: ${formData.fullName}\nTel: ${formData.phone}`
           )}`;
-
-        try {
-          await addDoc(collection(db, 'applications'), {
-            fullName: formData.fullName,
-            phone: formData.phone,
-            email: formData.email,
-            cityCountry: formData.cityCountry,
-            domain: formData.domain,
-            educationLevel: formData.educationLevel,
-            experienceLevel: formData.experienceLevel,
-            contractType: formData.contractType,
-            message: formData.message,
-            cvFileName: cvFile ? cvFile.name : 'CV.pdf',
-            status: 'Reçu',
-            createdAt: new Date().toISOString(),
-          });
-        } catch (fsErr) {
-          console.warn(
-            'Erreur synchronisation Firestore (candidature enregistrée côté serveur):',
-            fsErr
-          );
-        }
 
         setSuccessResult({
           message:

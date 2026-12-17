@@ -12,8 +12,6 @@ import {
 import { motion } from 'motion/react';
 import { CompanyMiniSite } from '../types';
 import { safeFetchJson } from '../lib/api';
-import { collection, addDoc, onSnapshot, query, limit } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { APP_IMAGES, handleImageFallback, resolveOptimizedImage } from '../lib/images';
 
 interface VisibiliteProps {
@@ -46,58 +44,6 @@ export const Visibilite: React.FC<VisibiliteProps> = ({ onSelectMiniSite }) => {
 
   useEffect(() => {
     fetchMiniSites();
-
-    try {
-      const miniSitesQuery = query(collection(db, 'companyMiniSites'), limit(50));
-      const unsubscribe = onSnapshot(
-        miniSitesQuery,
-        (snapshot) => {
-          const firestoreSites: CompanyMiniSite[] = snapshot.docs.map((doc) => {
-            const d = doc.data();
-            return {
-              id: doc.id,
-              slug: d.slug || doc.id,
-              companyName: d.companyName || '',
-              domain: d.domain || 'Services',
-              location: d.location || 'Douala / Yaoundé',
-              description: d.description || '',
-              phone: d.phone || '',
-              whatsApp: d.whatsApp || d.phone || '',
-              email: d.email || '',
-              logoUrl: d.logoUrl || '',
-              photos: Array.isArray(d.photos) ? d.photos : [],
-              isVerified: true,
-              createdAt: d.createdAt || new Date().toISOString(),
-            };
-          });
-
-          if (firestoreSites.length > 0) {
-            setMiniSites((prev) => {
-              const combined = [...firestoreSites];
-              prev.forEach((existing) => {
-                if (
-                  !combined.some(
-                    (s) =>
-                      s.slug === existing.slug ||
-                      s.companyName.toLowerCase() === existing.companyName.toLowerCase()
-                  )
-                ) {
-                  combined.push(existing);
-                }
-              });
-              return combined;
-            });
-          }
-        },
-        (err) => {
-          handleFirestoreError(err, OperationType.LIST, 'companyMiniSites');
-        }
-      );
-
-      return () => unsubscribe();
-    } catch (err) {
-      console.warn('Real-time listener fallback:', err);
-    }
   }, []);
 
   const fetchMiniSites = () => {
@@ -163,12 +109,6 @@ export const Visibilite: React.FC<VisibiliteProps> = ({ onSelectMiniSite }) => {
       if (!res.ok || !data?.success) {
         setErrorMessage(data?.message || 'Erreur lors de la création du mini-site côté serveur.');
         return;
-      }
-
-      try {
-        await addDoc(collection(db, 'companyMiniSites'), newMiniSiteData);
-      } catch (fsErr) {
-        console.warn('Firestore companyMiniSites warning:', fsErr);
       }
 
       setSuccessResult({

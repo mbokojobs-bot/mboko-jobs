@@ -4,16 +4,40 @@ const DEFAULT_SUPABASE_URL = 'https://ijusirjgoqpuabteylds.supabase.co';
 const DEFAULT_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_KPIkwdA5cZcwhXkKr4bx_Q_SjlUh2wt';
 
 let cachedClient: SupabaseClient | null = null;
+let cachedAdminClient: SupabaseClient | null = null;
 const unavailableTables = new Set<string>();
+
+export function getSupabaseUrl(): string {
+  return process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL;
+}
+
+export function hasSupabaseAdminKey(): boolean {
+  return Boolean(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY);
+}
+
+export function getSupabaseAdminClient(): SupabaseClient | null {
+  if (cachedAdminClient) return cachedAdminClient;
+  const secretKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!secretKey) return null;
+
+  cachedAdminClient = createClient(getSupabaseUrl(), secretKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+  return cachedAdminClient;
+}
 
 export function getSupabaseClient(): SupabaseClient | null {
   if (cachedClient) return cachedClient;
 
-  const url = process.env.SUPABASE_URL || DEFAULT_SUPABASE_URL;
+  const url = getSupabaseUrl();
   const key =
     process.env.SUPABASE_SECRET_KEY ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_PUBLISHABLE_KEY ||
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
     DEFAULT_SUPABASE_PUBLISHABLE_KEY;
 
   if (!url || !key) {
@@ -30,12 +54,8 @@ export function getSupabaseClient(): SupabaseClient | null {
   return cachedClient;
 }
 
-export function hasSupabaseAdminKey(): boolean {
-  return Boolean(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY);
-}
-
 function isExpectedRestriction(message: string): boolean {
-  return /permission denied|row-level security|does not exist|relation .* does not exist/i.test(
+  return /permission denied|row-level security|does not exist|relation .* does not exist|schema cache/i.test(
     message
   );
 }
@@ -45,7 +65,7 @@ export async function insertIntoSupabase<T extends Record<string, any>>(
   payload: T
 ): Promise<{ ok: boolean; data?: any; error?: string }> {
   if (unavailableTables.has(table)) {
-    return { ok: false, error: 'Supabase table unavailable without service role key' };
+    return { ok: false, error: 'Supabase table unavailable' };
   }
 
   const supabase = getSupabaseClient();
@@ -56,7 +76,7 @@ export async function insertIntoSupabase<T extends Record<string, any>>(
   try {
     const { data, error } = await supabase.from(table).insert(payload).select().single();
     if (error) {
-      if (isExpectedRestriction(error.message) && !hasSupabaseAdminKey()) {
+      if (isExpectedRestriction(error.message)) {
         unavailableTables.add(table);
       } else {
         console.warn(`[Supabase] Insert into "${table}" warning:`, error.message);
@@ -70,13 +90,47 @@ export async function insertIntoSupabase<T extends Record<string, any>>(
   }
 }
 
+export async function upsertIntoSupabase<T extends Record<string, any>>(
+  table: string,
+  payload: T,
+  onConflict: string
+): Promise<{ ok: boolean; data?: any; error?: string }> {
+  if (unavailableTables.has(table)) {
+    return { ok: false, error: 'Supabase table unavailable' };
+  }
+
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return { ok: false, error: 'Supabase client not initialized' };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from(table)
+      .upsert(payload, { onConflict })
+      .select()
+      .single();
+    if (error) {
+      if (isExpectedRestriction(error.message)) {
+        unavailableTables.add(table);
+      } else {
+        console.warn(`[Supabase] Upsert into "${table}" warning:`, error.message);
+      }
+      return { ok: false, error: error.message };
+    }
+    return { ok: true, data };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Unknown Supabase error' };
+  }
+}
+
 export async function selectFromSupabase<T = any>(
   table: string,
   orderByColumn = 'created_at',
-  limitCount = 100
+  limitCount = 200
 ): Promise<{ ok: boolean; data?: T[]; error?: string }> {
   if (unavailableTables.has(table)) {
-    return { ok: false, error: 'Supabase table unavailable without service role key' };
+    return { ok: false, error: 'Supabase table unavailable' };
   }
 
   const supabase = getSupabaseClient();
@@ -91,7 +145,7 @@ export async function selectFromSupabase<T = any>(
       : await query;
 
     if (error) {
-      if (isExpectedRestriction(error.message) && !hasSupabaseAdminKey()) {
+      if (isExpectedRestriction(error.message)) {
         unavailableTables.add(table);
       } else {
         console.warn(`[Supabase] Select from "${table}" warning:`, error.message);

@@ -15,8 +15,6 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { sendContactMessageEmail } from '../services/emailConfig';
-import { collection, addDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { APP_IMAGES } from '../lib/images';
 
 export const Contact: React.FC = () => {
@@ -48,20 +46,6 @@ export const Contact: React.FC = () => {
       if (!result.success) {
         setErrorMessage(result.message || "Impossible d'envoyer le message pour le moment.");
         return;
-      }
-
-      try {
-        await addDoc(collection(db, 'contact_messages'), {
-          name: formData.name,
-          email: formData.email,
-          phone: formData.phone,
-          subject: formData.subject,
-          message: formData.message,
-          createdAt: new Date().toISOString(),
-          status: 'Nouveau',
-        });
-      } catch (dbErr) {
-        console.warn('Sauvegarde Firestore message contact avec avertissement:', dbErr);
       }
 
       setSubmitted(true);

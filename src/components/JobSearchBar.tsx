@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, MapPin, Briefcase, Building2, TrendingUp, X, ChevronRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { collection, onSnapshot, query, limit } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import {
   CAMEROON_CONTRACT_TYPES,
   CAMEROON_SECTORS,
@@ -60,7 +58,7 @@ export const JobSearchBar: React.FC<JobSearchBarProps> = ({
   const [contractType, setContractType] = useState(initialContractType || 'Tous');
   const [sector, setSector] = useState(initialSector);
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [firestoreItems, setFirestoreItems] = useState<SuggestionItem[]>([]);
+  const [liveItems, setLiveItems] = useState<SuggestionItem[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -80,41 +78,40 @@ export const JobSearchBar: React.FC<JobSearchBarProps> = ({
   }, [initialSector]);
 
   useEffect(() => {
-    const opportunitiesQuery = query(collection(db, 'opportunities'), limit(40));
-    const unsubscribe = onSnapshot(
-      opportunitiesQuery,
-      (snapshot) => {
+    let active = true;
+    fetch('/api/opportunities')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.success || !Array.isArray(data.opportunities)) return;
         const items: SuggestionItem[] = [];
-        snapshot.forEach((docSnap) => {
-          const data = docSnap.data();
-          if (data.title) {
+        for (const opp of data.opportunities.slice(0, 40)) {
+          if (opp.title) {
             items.push({
-              id: `${docSnap.id}-title`,
-              text: data.title,
-              subtext: `${data.contractType || data.type || 'Offre'} • ${data.sector || data.organization || 'Cameroun'}`,
+              id: `${opp.id}-title`,
+              text: opp.title,
+              subtext: `${opp.contractType || opp.type || 'Offre'} • ${opp.sector || opp.organization || 'Cameroun'}`,
               type: 'title',
             });
           }
-          if (data.location && !items.some((i) => i.text === data.location)) {
+          if (opp.location && !items.some((i) => i.text === opp.location)) {
             items.push({
-              id: `${docSnap.id}-loc`,
-              text: data.location,
+              id: `${opp.id}-loc`,
+              text: opp.location,
               subtext: 'Localisation',
               type: 'location',
             });
           }
-        });
-        setFirestoreItems(items);
-      },
-      (err) => {
-        console.warn('Erreur chargement suggestions:', err);
-      }
-    );
+        }
+        setLiveItems(items);
+      })
+      .catch(() => {});
 
-    return () => unsubscribe();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const allSuggestions = [...firestoreItems, ...DEFAULT_SUGGESTIONS];
+  const allSuggestions = [...liveItems, ...DEFAULT_SUGGESTIONS];
 
   const filteredSuggestions =
     keyword.trim().length >= 1

@@ -1,6 +1,3 @@
-import { doc, setDoc, deleteDoc } from 'firebase/firestore';
-import { db } from './firebase';
-
 export type PushStatus =
   | 'unsupported'
   | 'default'
@@ -27,14 +24,6 @@ function uint8ArraysEqual(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
-function makeSubDocId(endpoint: string): string {
-  let hash = 5381;
-  for (let i = 0; i < endpoint.length; i++) {
-    hash = ((hash << 5) + hash + endpoint.charCodeAt(i)) >>> 0;
-  }
-  return `sub_${hash.toString(36)}_${endpoint.length}`;
-}
-
 export function isPushSupported(): boolean {
   return (
     typeof window !== 'undefined' &&
@@ -45,7 +34,7 @@ export function isPushSupported(): boolean {
 }
 
 async function ensureServiceWorkerRegistration(
-  timeoutMs = 6000
+  timeoutMs = 7000
 ): Promise<ServiceWorkerRegistration | null> {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
     return null;
@@ -90,7 +79,7 @@ export async function getCurrentPushStatus(): Promise<PushStatus> {
 export async function getCurrentBrowserPushSubscription(): Promise<PushSubscriptionJSON | null> {
   if (!isPushSupported()) return null;
   try {
-    const registration = await ensureServiceWorkerRegistration(3000);
+    const registration = await ensureServiceWorkerRegistration(3500);
     if (!registration) return null;
     const sub = await registration.pushManager.getSubscription();
     return sub ? sub.toJSON() : null;
@@ -196,28 +185,8 @@ export async function subscribeToSystemPush(options: {
       }),
     }).catch(() => null);
 
-    // Mirror subscription to Firestore so serverless cold starts never lose subscribers
-    if (options.userUid && subJson.endpoint && subJson.keys?.p256dh && subJson.keys?.auth) {
-      const nowIso = new Date().toISOString();
-      const docId = makeSubDocId(subJson.endpoint);
-      await setDoc(
-        doc(db, 'push_subscriptions', docId),
-        {
-          endpoint: subJson.endpoint,
-          p256dh: subJson.keys.p256dh,
-          auth: subJson.keys.auth,
-          userUid: options.userUid,
-          userEmail: options.userEmail || '',
-          userRole: resolvedRole,
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        },
-        { merge: true }
-      ).catch(() => {});
-    }
-
-    if (!saveRes?.ok && !options.userUid) {
-      throw new Error('Impossible de sauvegarder votre abonnement notification.');
+    if (!saveRes?.ok) {
+      throw new Error("Impossible d'enregistrer votre abonnement Push sur le serveur.");
     }
 
     await registration.showNotification('Mboko Jobs — Alertes Activées', {
@@ -251,14 +220,11 @@ export async function unsubscribeFromSystemPush(): Promise<void> {
     const subscription = await registration.pushManager.getSubscription();
     if (subscription) {
       const endpoint = subscription.endpoint;
-      await Promise.all([
-        fetch('/api/push/unsubscribe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ endpoint }),
-        }).catch(() => {}),
-        deleteDoc(doc(db, 'push_subscriptions', makeSubDocId(endpoint))).catch(() => {}),
-      ]);
+      await fetch('/api/push/unsubscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpoint }),
+      }).catch(() => {});
       await subscription.unsubscribe();
     }
   } catch {

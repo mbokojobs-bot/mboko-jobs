@@ -10,8 +10,6 @@ import { SplashScreen } from './components/SplashScreen';
 import { PWAStatusControls } from './components/PWAStatusControls';
 import { useSEO } from './hooks/useSEO';
 import { useAuth } from './context/AuthContext';
-import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
-import { db } from './lib/firebase';
 import {
   isPushSupported,
   getCurrentPushStatus,
@@ -119,48 +117,54 @@ export default function App() {
     };
   }, [currentUser]);
 
-  // Real-time Firestore broadcast listener so active PWA/browser users always get live OS notifications
+  // Real-time Supabase notifications sync so active browser/PWA users get instant OS alerts
   useEffect(() => {
     let initialized = false;
     const seenIds = new Set<string>();
-    const q = query(
-      collection(db, 'annonces_et_evenements'),
-      orderBy('createdAt', 'desc'),
-      limit(5)
-    );
+    const savedLastId = localStorage.getItem('mboko_last_seen_notif_id');
+    if (savedLastId) seenIds.add(savedLastId);
 
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
+    const pollNotifications = async () => {
+      try {
+        const res = await fetch('/api/notifications');
+        if (!res.ok) return;
+        const data = await res.json();
+        const items: Array<{ id: string; title: string; category?: string; summary?: string }> =
+          Array.isArray(data?.notifications) ? data.notifications : [];
+        if (items.length === 0) return;
+
         if (!initialized) {
-          snapshot.docs.forEach((d) => seenIds.add(d.id));
+          items.forEach((n) => seenIds.add(String(n.id)));
+          localStorage.setItem('mboko_last_seen_notif_id', String(items[0].id));
           initialized = true;
           return;
         }
-        snapshot.docChanges().forEach((change) => {
-          if (change.type === 'added' && !seenIds.has(change.doc.id)) {
-            seenIds.add(change.doc.id);
-            const data = change.doc.data() as {
-              title?: string;
-              description?: string;
-              type?: string;
-            };
-            if (data.title && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-              showInstantLocalNotification(
-                `${data.type || 'Alerte Mboko Jobs'} — ${data.title}`,
-                data.description || 'Nouvelle annonce disponible sur Mboko Jobs.',
-                '/#/annonces-concours'
-              );
-            }
-          }
-        });
-      },
-      () => {
-        // Ignore silent listener errors
-      }
-    );
 
-    return () => unsubscribe();
+        const latest = items[0];
+        if (latest && !seenIds.has(String(latest.id))) {
+          seenIds.add(String(latest.id));
+          localStorage.setItem('mboko_last_seen_notif_id', String(latest.id));
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            showInstantLocalNotification(
+              `${latest.category || 'Alerte Mboko Jobs'} — ${latest.title}`,
+              latest.summary || 'Nouvelle annonce disponible sur Mboko Jobs.',
+              '/#/annonces-concours'
+            );
+          }
+        }
+      } catch {
+        // Ignore transient network errors
+      }
+    };
+
+    pollNotifications();
+    const interval = window.setInterval(pollNotifications, 30000);
+    window.addEventListener('focus', pollNotifications);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', pollNotifications);
+    };
   }, []);
 
   const handleEnableSystemPush = async () => {

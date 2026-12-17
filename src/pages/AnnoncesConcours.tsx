@@ -1,7 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { collection, onSnapshot, addDoc, query, limit } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { PageHeroHeader } from '../components/PageHeroHeader';
 import { safeFetchJson } from '../lib/api';
@@ -302,7 +300,6 @@ export const AnnoncesConcours: React.FC<AnnoncesConcoursProps> = ({
   const [sectorFilter, setSectorFilter] = useState(initialSector);
   const [sortOrder, setSortOrder] = useState<'recent' | 'oldest' | 'deadline'>('recent');
   const [selectedOpportunity, setSelectedOpportunity] = useState<OpportunityItem | null>(null);
-  const [firestoreOpps, setFirestoreOpps] = useState<OpportunityItem[]>([]);
   const [backendOpps, setBackendOpps] = useState<OpportunityItem[]>([]);
 
   useEffect(() => {
@@ -404,12 +401,6 @@ export const AnnoncesConcours: React.FC<AnnoncesConcoursProps> = ({
         return;
       }
 
-      try {
-        await addDoc(collection(db, 'opportunities'), oppData);
-      } catch (fsErr) {
-        console.warn('Firestore opportunities sync warning:', fsErr);
-      }
-
       loadBackendOpportunities();
       setPublishSuccess(true);
       setTimeout(() => {
@@ -440,42 +431,6 @@ export const AnnoncesConcours: React.FC<AnnoncesConcoursProps> = ({
 
   useEffect(() => {
     loadBackendOpportunities();
-
-    const opportunitiesQuery = query(collection(db, 'opportunities'), limit(50));
-    const unsubscribe = onSnapshot(
-      opportunitiesQuery,
-      (snapshot) => {
-        const liveList: OpportunityItem[] = [];
-        snapshot.forEach((docSnap) => {
-          const data = docSnap.data();
-          liveList.push({
-            id: docSnap.id,
-            title: data.title || 'Opportunité Sans Titre',
-            organization: data.organization || 'Entreprise Partenaire',
-            type: (data.type as OpportunityItem['type']) || 'Emploi',
-            sector: data.sector || undefined,
-            location: data.location || 'Cameroun',
-            deadline: data.deadline || 'Ouvert',
-            publishedAt: 'Récemment',
-            contractType: data.contractType || 'CDI',
-            salaryOrStipend: data.salaryOrStipend || 'Selon profil',
-            degreeRequired: data.degreeRequired || 'Bac / Licence / Master',
-            description: data.description || "Description de l'opportunité.",
-            requirements: Array.isArray(data.requirements)
-              ? data.requirements
-              : ['Expérience exigée', 'Dossier complet'],
-            whatsAppContact: data.whatsAppContact || '237699001122',
-            isHot: true,
-          });
-        });
-        setFirestoreOpps(liveList);
-      },
-      (err) => {
-        console.warn('Erreur synchronisation Firestore opportunities:', err);
-      }
-    );
-
-    return () => unsubscribe();
   }, []);
 
   const handleSearch = (kw: string, loc: string, ct: string, sec: string) => {
@@ -496,7 +451,7 @@ export const AnnoncesConcours: React.FC<AnnoncesConcoursProps> = ({
   const allOpportunities = useMemo(() => {
     const merged: OpportunityItem[] = [];
     const seenKeys = new Set<string>();
-    for (const item of [...backendOpps, ...firestoreOpps, ...mockOpportunities]) {
+    for (const item of [...backendOpps, ...mockOpportunities]) {
       const key = `${item.title.toLowerCase()}::${item.organization.toLowerCase()}`;
       if (!seenKeys.has(key)) {
         seenKeys.add(key);
@@ -507,7 +462,7 @@ export const AnnoncesConcours: React.FC<AnnoncesConcoursProps> = ({
       }
     }
     return merged;
-  }, [backendOpps, firestoreOpps]);
+  }, [backendOpps]);
 
   const filteredOpportunities = useMemo(() => {
     const result = allOpportunities.filter((opp) => {

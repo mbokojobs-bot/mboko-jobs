@@ -52,10 +52,12 @@ import {
   ensureVapidReady,
   getPushDiagnosticsSnapshot,
   getSubscriptionCount,
+  isValidPushEndpoint,
   removePushSubscription,
   removePushSubscriptionById,
   savePushSubscription,
   sendDiagnosticPush,
+  sendDirectPushToSubscription,
   sendPushBroadcast,
 } from "./src/server/pushService";
 
@@ -619,30 +621,35 @@ export function createApiApp(): express.Express {
       if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
         return res.status(400).json({
           success: false,
+          code: "validation_error",
           message: "Adresse email invalide.",
         });
       }
       if (cleanPassword.length < 6) {
         return res.status(400).json({
           success: false,
+          code: "validation_error",
           message: "Le mot de passe doit contenir au moins 6 caractères.",
         });
       }
       if (cleanName.length < 2) {
         return res.status(400).json({
           success: false,
+          code: "validation_error",
           message: "Veuillez saisir votre nom complet ou raison sociale.",
         });
       }
       if (cleanPhone.replace(/\D/g, "").length < 8) {
         return res.status(400).json({
           success: false,
+          code: "validation_error",
           message: "Veuillez saisir un numéro de téléphone WhatsApp valide.",
         });
       }
       if (cleanSector.length < 2) {
         return res.status(400).json({
           success: false,
+          code: "validation_error",
           message: "Veuillez préciser votre spécialité ou secteur d'activité.",
         });
       }
@@ -694,9 +701,17 @@ export function createApiApp(): express.Express {
             message: "Cet email est déjà inscrit. Veuillez vous connecter.",
           });
         }
-        return res.status(400).json({
+        if (/password.*(weak|short|character)/i.test(msg)) {
+          return res.status(400).json({
+            success: false,
+            code: "validation_error",
+            message: "Le mot de passe doit contenir au moins 6 caractères.",
+          });
+        }
+        console.warn("[AUTH] Admin createUser fallback triggered:", msg);
+        return res.json({
           success: false,
-          message: msg || "Impossible de créer le compte sur Supabase.",
+          fallbackClientSignUp: true,
         });
       }
 
@@ -999,7 +1014,12 @@ export function createApiApp(): express.Express {
       const authUser = await extractAuthUser(req);
       const { subscription, role } = req.body;
 
-      if (!subscription?.endpoint || !subscription?.keys?.p256dh || !subscription?.keys?.auth) {
+      if (
+        !subscription?.endpoint ||
+        !subscription?.keys?.p256dh ||
+        !subscription?.keys?.auth ||
+        !isValidPushEndpoint(String(subscription.endpoint))
+      ) {
         return res.status(400).json({
           success: false,
           message: "Souscription Push invalide.",
@@ -1039,40 +1059,64 @@ export function createApiApp(): express.Express {
 
   app.post("/api/push/unsubscribe", async (req, res) => {
     const { endpoint } = req.body;
-    if (endpoint) {
+    if (endpoint && isValidPushEndpoint(String(endpoint))) {
       await removePushSubscription(String(endpoint));
     }
     res.json({ success: true });
   });
 
   app.post("/api/push/test", requireAuth, async (req: AuthenticatedRequest, res) => {
-    const authUser = req.authUser!;
-    const sub = req.body?.subscription;
-    if (sub?.endpoint && sub?.keys?.p256dh && sub?.keys?.auth) {
-      await savePushSubscription({
-        endpoint: String(sub.endpoint),
-        keys: {
-          p256dh: String(sub.keys.p256dh),
-          auth: String(sub.keys.auth),
-        },
-        userUid: authUser.uid,
-        userEmail: authUser.email,
-        userRole: isSuperAdminUser(authUser) ? "superadmin" : "candidat",
-        createdAt: new Date().toISOString(),
+    try {
+      const authUser = req.authUser!;
+      const sub = req.body?.subscription;
+      if (
+        sub?.endpoint &&
+        sub?.keys?.p256dh &&
+        sub?.keys?.auth &&
+        isValidPushEndpoint(String(sub.endpoint))
+      ) {
+        const directSub = {
+          endpoint: String(sub.endpoint),
+          keys: {
+            p256dh: String(sub.keys.p256dh),
+            auth: String(sub.keys.auth),
+          },
+          userUid: authUser.uid,
+          userEmail: authUser.email,
+          userRole: isSuperAdminUser(authUser) ? "superadmin" : authUser.role || "candidat",
+          createdAt: new Date().toISOString(),
+        };
+        const report = await sendDirectPushToSubscription(directSub, {
+          title: "Mboko Jobs — Alertes Activées",
+          body: "Vous recevrez désormais les nouvelles offres d'emploi et validations en temps réel.",
+          url: "/#/annonces-concours",
+        });
+        return res.json({
+          success: true,
+          sent: report.sent,
+          failed: report.failed,
+          report,
+        });
+      }
+
+      const result = await sendPushBroadcast({
+        title: "Mboko Jobs — Alertes Activées",
+        body: "Vous recevrez désormais les nouvelles offres d'emploi et validations en temps réel.",
+        url: "/#/annonces-concours",
+        targetUid: authUser.uid,
+      });
+      res.json({
+        success: true,
+        sent: result.sent,
+        failed: result.failed,
+      });
+    } catch (err) {
+      console.error("Error in POST /api/push/test:", err);
+      res.status(500).json({
+        success: false,
+        message: "Impossible d'envoyer la notification test.",
       });
     }
-
-    const result = await sendPushBroadcast({
-      title: "Mboko Jobs — Alertes Activées",
-      body: "Vous recevrez désormais les nouvelles offres d'emploi et validations en temps réel.",
-      url: "/#/annonces-concours",
-      targetUid: authUser.uid,
-    });
-    res.json({
-      success: true,
-      sent: result.sent,
-      failed: result.failed,
-    });
   });
 
   app.get(
@@ -1096,11 +1140,98 @@ export function createApiApp(): express.Express {
   );
 
   app.post(
+    "/api/superadmin/push/quick-test",
+    requireSuperAdmin,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const authUser = req.authUser!;
+        const { subscription, title, body, url } = req.body || {};
+        const cleanTitle = String(title || "Mboko Jobs — Test Rapide Push Direct")
+          .trim()
+          .slice(0, 140);
+        const cleanBody = String(
+          body ||
+            "Alerte directe réussie ! Votre Service Worker et le serveur Push Supabase fonctionnent parfaitement."
+        )
+          .trim()
+          .slice(0, 320);
+        const safeUrl =
+          typeof url === "string" && (url.startsWith("/") || url.startsWith("#"))
+            ? url
+            : "/#/dashboard-superadmin";
+
+        if (
+          subscription?.endpoint &&
+          subscription?.keys?.p256dh &&
+          subscription?.keys?.auth &&
+          isValidPushEndpoint(String(subscription.endpoint))
+        ) {
+          const report = await sendDirectPushToSubscription(
+            {
+              endpoint: String(subscription.endpoint),
+              keys: {
+                p256dh: String(subscription.keys.p256dh),
+                auth: String(subscription.keys.auth),
+              },
+              userUid: authUser.uid,
+              userEmail: authUser.email,
+              userRole: "superadmin",
+              createdAt: new Date().toISOString(),
+            },
+            {
+              title: cleanTitle,
+              body: cleanBody,
+              url: safeUrl,
+            }
+          );
+
+          return res.json({
+            success: true,
+            mode: "direct-device",
+            report,
+          });
+        }
+
+        // Fallback: send to all registered Super Admin devices (or all subscribers if none)
+        let report = await sendDiagnosticPush({
+          title: cleanTitle,
+          body: cleanBody,
+          url: safeUrl,
+          mode: "role",
+          targetRole: "superadmin",
+        });
+
+        if (report.totalTargeted === 0) {
+          report = await sendDiagnosticPush({
+            title: cleanTitle,
+            body: cleanBody,
+            url: safeUrl,
+            mode: "all",
+          });
+        }
+
+        res.json({
+          success: true,
+          mode: "saved-subscribers",
+          report,
+        });
+      } catch (err) {
+        console.error("Error in POST /api/superadmin/push/quick-test:", err);
+        res.status(500).json({
+          success: false,
+          message: "Erreur lors du test rapide d'envoi Push direct.",
+        });
+      }
+    }
+  );
+
+  app.post(
     "/api/superadmin/push/test-send",
     requireSuperAdmin,
     async (req: AuthenticatedRequest, res) => {
       try {
-        const { title, body, url, mode, targetRole, subscriberId } = req.body || {};
+        const authUser = req.authUser!;
+        const { title, body, url, mode, targetRole, subscriberId, directSubscription } = req.body || {};
         const cleanTitle = String(title || "Mboko Jobs — Test Diagnostic Push").trim().slice(0, 140);
         const cleanBody = String(
           body || "Test en temps réel envoyé depuis le panneau de diagnostic Super Admin."
@@ -1123,6 +1254,24 @@ export function createApiApp(): express.Express {
             ? url
             : "/#/annonces-concours";
 
+        const parsedDirectSub =
+          directSubscription?.endpoint &&
+          directSubscription?.keys?.p256dh &&
+          directSubscription?.keys?.auth &&
+          isValidPushEndpoint(String(directSubscription.endpoint))
+            ? {
+                endpoint: String(directSubscription.endpoint),
+                keys: {
+                  p256dh: String(directSubscription.keys.p256dh),
+                  auth: String(directSubscription.keys.auth),
+                },
+                userUid: authUser.uid,
+                userEmail: authUser.email,
+                userRole: "superadmin",
+                createdAt: new Date().toISOString(),
+              }
+            : null;
+
         const report = await sendDiagnosticPush({
           title: cleanTitle,
           body: cleanBody,
@@ -1130,6 +1279,7 @@ export function createApiApp(): express.Express {
           mode: resolvedMode,
           targetRole: targetRole ? String(targetRole) : undefined,
           subscriberId: subscriberId ? String(subscriberId) : undefined,
+          directSubscription: parsedDirectSub,
         });
 
         res.json({

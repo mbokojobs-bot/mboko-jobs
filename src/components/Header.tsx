@@ -103,8 +103,19 @@ export const Header: React.FC<HeaderProps> = ({
     setPushMessage(null);
     try {
       const idToken = await getIdToken();
-      const subscription = await getCurrentBrowserPushSubscription();
-      if (idToken) {
+      let subscription = await getCurrentBrowserPushSubscription();
+      if (!subscription) {
+        const syncRes = await subscribeToSystemPush({
+          idToken,
+          role: currentUser?.role || 'candidat',
+          userUid: currentUser?.id || null,
+          userEmail: currentUser?.email || null,
+          silentWelcome: true,
+        });
+        setPushStatus(syncRes.status);
+        subscription = syncRes.subscription || null;
+      }
+      if (idToken && subscription) {
         const res = await fetch('/api/push/test', {
           method: 'POST',
           headers: {
@@ -122,7 +133,7 @@ export const Header: React.FC<HeaderProps> = ({
       }
       const shown = await showInstantLocalNotification(
         'Mboko Jobs — Test Alerte',
-        'Vos notifications en haut de écran fonctionnent parfaitement.'
+        "Vos notifications en haut de l'écran fonctionnent parfaitement."
       );
       setPushMessage(
         shown

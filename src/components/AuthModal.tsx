@@ -34,6 +34,36 @@ interface AuthModalProps {
   initialRole?: 'candidat' | 'entreprise';
 }
 
+function translateAuthError(raw?: string | null): string {
+  const msg = String(raw || '').trim();
+  if (!msg) return "Une erreur est survenue lors de l'authentification. Veuillez réessayer.";
+  if (/already registered|already exists|already been registered/i.test(msg)) {
+    return 'Cet email est déjà inscrit. Veuillez vous connecter.';
+  }
+  if (/invalid login credentials|invalid email or password/i.test(msg)) {
+    return "Compte introuvable ou mot de passe incorrect. Si vous n'êtes pas encore inscrit, cliquez sur « Inscrivez-vous gratuitement ».";
+  }
+  if (/email not confirmed/i.test(msg)) {
+    return "Votre adresse email n'est pas encore confirmée. Cliquez sur le lien reçu par email ou renvoyez le lien ci-dessous.";
+  }
+  if (/rate limit|too many requests|for security purposes/i.test(msg)) {
+    return 'Trop de tentatives rapprochées. Veuillez patienter une minute avant de réessayer.';
+  }
+  if (/password.*(6|short|weak|character)/i.test(msg)) {
+    return 'Le mot de passe doit contenir au moins 6 caractères.';
+  }
+  if (/invalid email|unable to validate email/i.test(msg)) {
+    return 'Adresse email invalide. Vérifiez le format saisi.';
+  }
+  if (/signups? not allowed|signup.*disabled/i.test(msg)) {
+    return "Les inscriptions par email sont temporairement désactivées sur le projet Supabase.";
+  }
+  if (/network|failed to fetch|fetch/i.test(msg)) {
+    return 'Connexion réseau instable. Vérifiez votre connexion Internet puis réessayez.';
+  }
+  return msg;
+}
+
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
@@ -53,10 +83,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [verificationFile, setVerificationFile] = useState<File | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
+  const [pendingConfirmEmail, setPendingConfirmEmail] = useState<string | null>(null);
+  const [resendingEmail, setResendingEmail] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
+
+  const handleResendConfirmation = async () => {
+    const targetEmail = (pendingConfirmEmail || email).trim().toLowerCase();
+    if (!targetEmail) return;
+    setResendingEmail(true);
+    setErrorMsg('');
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: targetEmail,
+      });
+      if (error) {
+        setErrorMsg(translateAuthError(error.message));
+      } else {
+        setInfoMsg(
+          `Un nouveau lien de confirmation a été envoyé à ${targetEmail}. Vérifiez aussi vos spams.`
+        );
+      }
+    } catch (err: any) {
+      setErrorMsg(translateAuthError(err?.message));
+    } finally {
+      setResendingEmail(false);
+    }
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -103,6 +159,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     e.preventDefault();
     setErrorMsg('');
     setInfoMsg('');
+    setPendingConfirmEmail(null);
 
     if (isSignUp) {
       const validationErr = validateRegistrationFields();
@@ -126,7 +183,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         const displayName = name.trim();
         const resolvedRole = isVerifiedSuperAdminEmail(cleanEmail) ? 'superadmin' : role;
 
-        // 1. Register via Supabase Admin API (auto-confirmed, zero friction) or fallback to client signUp
+        // 1. Try server-assisted auto-confirmed registration first, with seamless fallback to direct Supabase signUp
         let accessToken: string | null = null;
         let userId = '';
 
@@ -153,25 +210,39 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           return;
         }
 
+        if (regRes?.status === 400 && regData?.code === 'validation_error') {
+          setErrorMsg(regData.message || 'Veuillez vérifier les informations saisies.');
+          return;
+        }
+
         if (regRes?.ok && regData?.success) {
-          // Account created & confirmed on Supabase Auth -> sign in immediately
-          const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
+          // Account created & confirmed on Supabase Auth -> sign in immediately (with brief retry for replication lag)
+          let signInResult = await supabase.auth.signInWithPassword({
             email: cleanEmail,
             password,
           });
-          if (signInErr || !signInData.session) {
-            throw new Error(
-              signInErr?.message || 'Compte créé, mais connexion automatique impossible.'
-            );
+          if (signInResult.error || !signInResult.data.session) {
+            await new Promise((r) => setTimeout(r, 450));
+            signInResult = await supabase.auth.signInWithPassword({
+              email: cleanEmail,
+              password,
+            });
           }
-          accessToken = signInData.session.access_token;
-          userId = signInData.user.id;
-        } else if (regData?.fallbackClientSignUp || !regRes) {
-          // Fallback to direct Supabase Auth client signUp
+          if (signInResult.error || !signInResult.data.session) {
+            setInfoMsg('Compte créé avec succès ! Connectez-vous maintenant avec votre email et mot de passe.');
+            setIsSignUp(false);
+            return;
+          }
+          accessToken = signInResult.data.session.access_token;
+          userId = signInResult.data.user.id;
+        } else {
+          // Seamless fallback to direct Supabase Auth client signUp (works even without server admin key or if API returned non-JSON)
           const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
             email: cleanEmail,
             password,
             options: {
+              emailRedirectTo:
+                typeof window !== 'undefined' ? `${window.location.origin}/#/accueil` : undefined,
               data: {
                 name: displayName,
                 role: resolvedRole,
@@ -193,12 +264,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               setIsSignUp(false);
               return;
             }
-            throw signUpErr;
+            throw new Error(translateAuthError(signUpErr.message));
+          }
+
+          // Supabase returns empty identities array when email already exists with confirmation enabled
+          if (
+            signUpData.user &&
+            Array.isArray(signUpData.user.identities) &&
+            signUpData.user.identities.length === 0
+          ) {
+            setErrorMsg('Cet email est déjà inscrit. Veuillez vous connecter.');
+            setIsSignUp(false);
+            return;
           }
 
           if (!signUpData.session) {
+            setPendingConfirmEmail(cleanEmail);
             setInfoMsg(
-              'Inscription enregistrée ! Vérifiez votre boîte mail (ou vos spams) et cliquez sur le lien de confirmation Supabase, puis connectez-vous.'
+              resolvedRole === 'entreprise'
+                ? 'Inscription enregistrée ! Confirmez votre email via le lien reçu dans votre boîte mail (ou spams), puis connectez-vous pour transmettre votre justificatif entreprise.'
+                : 'Inscription enregistrée ! Ouvrez le lien de confirmation reçu dans votre boîte mail (ou vos spams), puis connectez-vous.'
             );
             setIsSignUp(false);
             return;
@@ -206,8 +291,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           accessToken = signUpData.session.access_token;
           userId = signUpData.user?.id || '';
-        } else {
-          throw new Error(regData?.message || "Impossible de finaliser l'inscription.");
         }
 
         // 2. Upload mandatory official verification document for Entreprise accounts
@@ -232,19 +315,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               Authorization: `Bearer ${accessToken}`,
             },
             body: formData,
-          });
-          const uploadData = await uploadRes.json().catch(() => null);
-          if (!uploadRes.ok || !uploadData?.success) {
-            throw new Error(
-              uploadData?.message || "Échec de l'envoi du justificatif d'entreprise."
-            );
+          }).catch(() => null);
+          const uploadData = uploadRes ? await uploadRes.json().catch(() => null) : null;
+          if (uploadRes?.ok && uploadData?.success) {
+            verificationMeta = {
+              verificationStatus: 'pending',
+              verificationDocUrl: uploadData.verification?.docUrl || '',
+              verificationDocName: uploadData.verification?.docOriginalName || verificationFile.name,
+            };
+          } else {
+            // Do not block already-created account; user can re-upload from Enterprise Dashboard
+            verificationMeta = {
+              verificationStatus: 'unsubmitted',
+            };
           }
-
-          verificationMeta = {
-            verificationStatus: 'pending',
-            verificationDocUrl: uploadData.verification?.docUrl || '',
-            verificationDocName: uploadData.verification?.docOriginalName || verificationFile.name,
-          };
         }
 
         const userData: UserProfile = {
@@ -263,7 +347,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           ...verificationMeta,
         };
 
-        // Best-effort sync to Supabase `profiles` table
+        // Best-effort sync to backend track-login & Supabase `profiles` table
+        if (accessToken) {
+          fetch('/api/auth/track-login', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${accessToken}`,
+            },
+            body: JSON.stringify({
+              name: displayName,
+              role: resolvedRole,
+              phone: phone.trim(),
+              city,
+              specialtyOrSector: sector.trim(),
+            }),
+          }).catch(() => {});
+        }
+
         supabase
           .from('profiles')
           .upsert(
@@ -298,14 +399,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         if (signInErr || !signInData.session || !signInData.user) {
           const msg = signInErr?.message || '';
           if (/email not confirmed/i.test(msg)) {
-            setErrorMsg(
-              'Votre adresse email n’est pas encore confirmée. Ouvrez le lien reçu dans votre boîte mail pour activer votre compte.'
-            );
-          } else {
-            setErrorMsg(
-              "Compte introuvable ou mot de passe incorrect. Si vous n'êtes pas encore inscrit, cliquez sur « Inscrivez-vous gratuitement »."
-            );
+            setPendingConfirmEmail(cleanEmail);
           }
+          setErrorMsg(translateAuthError(msg));
           return;
         }
 
@@ -375,7 +471,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       }
     } catch (err: any) {
       console.error('Supabase Auth error:', err);
-      setErrorMsg(err?.message || 'Une erreur est survenue lors de la connexion.');
+      setErrorMsg(translateAuthError(err?.message));
     } finally {
       setRegistrationInProgress(false);
       setIsSubmitting(false);
@@ -453,15 +549,49 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           )}
 
           {errorMsg && (
-            <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xl text-center">
-              {errorMsg}
+            <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xl text-center space-y-2">
+              <p>{errorMsg}</p>
+              {pendingConfirmEmail && (
+                <button
+                  type="button"
+                  onClick={handleResendConfirmation}
+                  disabled={resendingEmail}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-red-200 hover:bg-red-100/60 text-red-700 text-[11px] font-bold transition cursor-pointer disabled:opacity-50"
+                >
+                  {resendingEmail ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Mail className="w-3.5 h-3.5" />
+                  )}
+                  <span>Renvoyer l'email de confirmation</span>
+                </button>
+              )}
             </div>
           )}
 
           {infoMsg && (
-            <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold rounded-xl flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              <span>{infoMsg}</span>
+            <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold rounded-xl space-y-2">
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>{infoMsg}</span>
+              </div>
+              {pendingConfirmEmail && (
+                <div className="pl-6">
+                  <button
+                    type="button"
+                    onClick={handleResendConfirmation}
+                    disabled={resendingEmail}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-emerald-200 hover:bg-emerald-100/60 text-emerald-800 text-[11px] font-bold transition cursor-pointer disabled:opacity-50"
+                  >
+                    {resendingEmail ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Mail className="w-3.5 h-3.5" />
+                    )}
+                    <span>Renvoyer le lien de confirmation</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

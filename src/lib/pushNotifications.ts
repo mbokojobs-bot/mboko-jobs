@@ -33,6 +33,70 @@ export function isPushSupported(): boolean {
   );
 }
 
+async function waitForActiveWorker(
+  reg: ServiceWorkerRegistration,
+  timeoutMs = 7000
+): Promise<ServiceWorkerRegistration> {
+  if (reg.active && reg.active.state === 'activated') {
+    return reg;
+  }
+
+  const candidate = reg.installing || reg.waiting || reg.active;
+  if (!candidate) {
+    return reg;
+  }
+
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (!settled) {
+        settled = true;
+        resolve();
+      }
+    };
+
+    const timer = window.setTimeout(done, timeoutMs);
+    const onStateChange = () => {
+      if (candidate.state === 'activated' || candidate.state === 'redundant') {
+        window.clearTimeout(timer);
+        done();
+      }
+    };
+
+    candidate.addEventListener('statechange', onStateChange);
+    if (candidate.state === 'activated' || candidate.state === 'redundant') {
+      window.clearTimeout(timer);
+      done();
+    }
+  });
+
+  return reg;
+}
+
+async function registerServiceWorkerSmart(): Promise<ServiceWorkerRegistration | undefined> {
+  const isDev = Boolean((import.meta as any)?.env?.DEV);
+
+  const candidates: Array<{ url: string; options: RegistrationOptions }> = isDev
+    ? [
+        { url: '/dev-sw.js?dev-sw', options: { scope: '/', type: 'module' } },
+        { url: '/sw.js', options: { scope: '/' } },
+      ]
+    : [
+        { url: '/sw.js', options: { scope: '/' } },
+        { url: '/dev-sw.js?dev-sw', options: { scope: '/', type: 'module' } },
+      ];
+
+  for (const candidate of candidates) {
+    try {
+      const reg = await navigator.serviceWorker.register(candidate.url, candidate.options);
+      if (reg) return reg;
+    } catch {
+      // Try next candidate
+    }
+  }
+  return undefined;
+}
+
 async function ensureServiceWorkerRegistration(
   timeoutMs = 7000
 ): Promise<ServiceWorkerRegistration | null> {
@@ -43,7 +107,11 @@ async function ensureServiceWorkerRegistration(
   try {
     let reg = await navigator.serviceWorker.getRegistration();
     if (!reg) {
-      reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined);
+      reg = await registerServiceWorkerSmart();
+    }
+
+    if (reg) {
+      await waitForActiveWorker(reg, Math.min(timeoutMs, 5000));
     }
 
     const readyReg = await Promise.race<ServiceWorkerRegistration | null>([
@@ -53,7 +121,11 @@ async function ensureServiceWorkerRegistration(
       ),
     ]);
 
-    return readyReg || reg || null;
+    const finalReg = readyReg || reg || null;
+    if (finalReg && !finalReg.active) {
+      await waitForActiveWorker(finalReg, 2500);
+    }
+    return finalReg;
   } catch {
     return null;
   }
@@ -79,7 +151,7 @@ export async function getCurrentPushStatus(): Promise<PushStatus> {
 export async function getCurrentBrowserPushSubscription(): Promise<PushSubscriptionJSON | null> {
   if (!isPushSupported()) return null;
   try {
-    const registration = await ensureServiceWorkerRegistration(3500);
+    const registration = await ensureServiceWorkerRegistration(4000);
     if (!registration) return null;
     const sub = await registration.pushManager.getSubscription();
     return sub ? sub.toJSON() : null;
@@ -119,7 +191,10 @@ export async function inspectLocalPushEnvironment(): Promise<LocalPushDiagnostic
   let vapidKeyMatchesServer: boolean | null = null;
 
   try {
-    const registration = await navigator.serviceWorker.getRegistration();
+    let registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) {
+      registration = (await ensureServiceWorkerRegistration(3000)) || undefined;
+    }
     if (registration) {
       serviceWorkerActive = Boolean(registration.active);
       serviceWorkerScript = registration.active?.scriptURL || null;
@@ -161,7 +236,13 @@ export async function subscribeToSystemPush(options: {
   role?: string;
   userUid?: string | null;
   userEmail?: string | null;
-}): Promise<{ ok: boolean; status: PushStatus; message: string }> {
+  silentWelcome?: boolean;
+}): Promise<{
+  ok: boolean;
+  status: PushStatus;
+  message: string;
+  subscription?: PushSubscriptionJSON | null;
+}> {
   if (!isPushSupported()) {
     return {
       ok: false,
@@ -171,7 +252,8 @@ export async function subscribeToSystemPush(options: {
   }
 
   try {
-    const permission = await Notification.requestPermission();
+    const permission =
+      Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     if (permission !== 'granted') {
       return {
         ok: false,
@@ -183,16 +265,19 @@ export async function subscribeToSystemPush(options: {
       };
     }
 
-    const registration = await ensureServiceWorkerRegistration(7000);
+    const registration = await ensureServiceWorkerRegistration(8000);
     if (!registration) {
-      await showInstantLocalNotification(
-        'Mboko Jobs — Alertes Activées',
-        'Vous recevrez les alertes en direct dès leur publication.'
-      );
+      if (!options.silentWelcome) {
+        await showInstantLocalNotification(
+          'Mboko Jobs — Alertes Activées',
+          'Vous recevrez les alertes en direct dès leur publication.'
+        );
+      }
       return {
         ok: true,
         status: 'granted',
         message: 'Alertes navigateur activées (mode direct).',
+        subscription: null,
       };
     }
 
@@ -200,14 +285,17 @@ export async function subscribeToSystemPush(options: {
     const keyData = keyRes ? await keyRes.json().catch(() => null) : null;
 
     if (!keyRes?.ok || !keyData?.publicKey) {
-      await showInstantLocalNotification(
-        'Mboko Jobs — Alertes Activées',
-        'Vous recevrez les nouvelles offres et alertes en temps réel.'
-      );
+      if (!options.silentWelcome) {
+        await showInstantLocalNotification(
+          'Mboko Jobs — Alertes Activées',
+          'Vous recevrez les nouvelles offres et alertes en temps réel.'
+        );
+      }
       return {
         ok: true,
         status: 'granted',
         message: 'Alertes navigateur activées en mode temps réel.',
+        subscription: null,
       };
     }
 
@@ -254,21 +342,34 @@ export async function subscribeToSystemPush(options: {
     }).catch(() => null);
 
     if (!saveRes?.ok) {
-      throw new Error("Impossible d'enregistrer votre abonnement Push sur le serveur.");
+      const errBody = saveRes ? await saveRes.json().catch(() => null) : null;
+      throw new Error(
+        errBody?.message || "Impossible d'enregistrer votre abonnement Push sur le serveur."
+      );
     }
 
-    await registration.showNotification('Mboko Jobs — Alertes Activées', {
-      body: 'Vous recevrez les nouvelles offres, validations et alertes directement en haut de votre écran.',
-      icon: '/pwa-192x192.png',
-      badge: '/pwa-192x192.png',
-      tag: 'mboko-push-welcome',
-      data: { url: '/#/annonces-concours' },
-    });
+    if (!options.silentWelcome) {
+      try {
+        await registration.showNotification('Mboko Jobs — Alertes Activées', {
+          body: 'Vous recevrez les nouvelles offres, validations et alertes directement en haut de votre écran.',
+          icon: '/pwa-192x192.png',
+          badge: '/pwa-192x192.png',
+          tag: 'mboko-push-welcome',
+          data: { url: '/#/annonces-concours' },
+        });
+      } catch {
+        await showInstantLocalNotification(
+          'Mboko Jobs — Alertes Activées',
+          'Vous recevrez les nouvelles offres, validations et alertes directement en haut de votre écran.'
+        );
+      }
+    }
 
     return {
       ok: true,
       status: 'subscribed',
       message: 'Notifications mobiles et bureau activées avec succès.',
+      subscription: subJson,
     };
   } catch (err: any) {
     console.warn('Push subscription error:', err);
@@ -276,6 +377,7 @@ export async function subscribeToSystemPush(options: {
       ok: false,
       status: Notification.permission === 'granted' ? 'granted' : 'default',
       message: err?.message || "Impossible d'activer les notifications sur cet appareil.",
+      subscription: null,
     };
   }
 }

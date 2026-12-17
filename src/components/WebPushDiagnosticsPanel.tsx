@@ -15,8 +15,10 @@ import {
   Clock,
   Radio,
   ShieldCheck,
+  Zap,
 } from 'lucide-react';
 import {
+  getCurrentBrowserPushSubscription,
   inspectLocalPushEnvironment,
   subscribeToSystemPush,
   showInstantLocalNotification,
@@ -138,8 +140,14 @@ export const WebPushDiagnosticsPanel: React.FC<WebPushDiagnosticsPanelProps> = (
   );
   const [testUrl, setTestUrl] = useState('/#/annonces-concours');
   const [sendingTest, setSendingTest] = useState(false);
+  const [quickDirectBusy, setQuickDirectBusy] = useState(false);
   const [rowBusyId, setRowBusyId] = useState<string | null>(null);
   const [lastReport, setLastReport] = useState<DeliveryReport | null>(null);
+  const [swLiveReceipt, setSwLiveReceipt] = useState<{
+    title: string;
+    body: string;
+    receivedAt: string;
+  } | null>(null);
 
   const fetchDiagnostics = useCallback(
     async (silent = false) => {
@@ -192,6 +200,21 @@ export const WebPushDiagnosticsPanel: React.FC<WebPushDiagnosticsPanelProps> = (
     return () => window.clearInterval(timer);
   }, [autoRefresh, fetchDiagnostics]);
 
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const handleSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'MBOKO_PUSH_RECEIVED' && event.data?.payload) {
+        setSwLiveReceipt({
+          title: String(event.data.payload.title || 'Mboko Jobs'),
+          body: String(event.data.payload.body || ''),
+          receivedAt: String(event.data.payload.receivedAt || new Date().toISOString()),
+        });
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+  }, []);
+
   const handleResyncThisDevice = async () => {
     setResyncBusy(true);
     try {
@@ -206,6 +229,94 @@ export const WebPushDiagnosticsPanel: React.FC<WebPushDiagnosticsPanelProps> = (
       await fetchDiagnostics(false);
     } finally {
       setResyncBusy(false);
+    }
+  };
+
+  const handleQuickDirectPushTest = async () => {
+    setQuickDirectBusy(true);
+    setSwLiveReceipt(null);
+    try {
+      const token = await getIdToken();
+      if (!token) {
+        onNotifyToast({ ok: false, text: 'Session expirée. Veuillez vous reconnecter.' });
+        return;
+      }
+
+      // 1. Ensure this device has an active, VAPID-synced Push subscription
+      const syncRes = await subscribeToSystemPush({
+        idToken: token,
+        role: 'superadmin',
+        userUid: currentUserId || null,
+        userEmail: currentUserEmail || null,
+        silentWelcome: true,
+      });
+
+      if (!syncRes.ok) {
+        onNotifyToast({ ok: false, text: syncRes.message });
+        await fetchDiagnostics(true);
+        return;
+      }
+
+      const activeSubscription =
+        syncRes.subscription || (await getCurrentBrowserPushSubscription());
+
+      // 2. Send a real Web Push notification directly from the backend to this device
+      const res = await fetch('/api/superadmin/push/quick-test', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          subscription: activeSubscription,
+          title: 'Mboko Jobs — Test Rapide Push Direct',
+          body: `Alerte vérifiée en direct à ${new Date().toLocaleTimeString('fr-FR')} depuis votre console Super Admin.`,
+          url: '/#/dashboard-superadmin',
+        }),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success || !data.report) {
+        onNotifyToast({
+          ok: false,
+          text: data?.message || "Échec du test rapide d'envoi Push direct.",
+        });
+        return;
+      }
+
+      const report = data.report as DeliveryReport;
+      setLastReport(report);
+
+      if (report.sent > 0) {
+        onNotifyToast({
+          ok: true,
+          text: `Push direct déclenché et livré en ${report.totalDurationMs} ms (HTTP ${
+            report.results[0]?.statusCode ?? 201
+          }) !`,
+        });
+      } else {
+        // Fallback: verify local notification permission if external push provider rejected
+        const localShown = await showInstantLocalNotification(
+          'Mboko Jobs — Alerte Locale de Secours',
+          'Le serveur Push a renvoyé une erreur ; consultez le rapport de diagnostic ci-dessous.',
+          '/#/dashboard-superadmin'
+        );
+        onNotifyToast({
+          ok: false,
+          text: localShown
+            ? `Échec serveur Push (${report.results[0]?.errorMessage || 'HTTP ERR'}), mais alerte locale navigateur OK.`
+            : `Échec du test Push direct (${report.results[0]?.errorMessage || 'Aucun abonné'}).`,
+        });
+      }
+
+      await fetchDiagnostics(true);
+    } catch {
+      onNotifyToast({
+        ok: false,
+        text: "Erreur réseau lors du test rapide d'envoi Push direct.",
+      });
+    } finally {
+      setQuickDirectBusy(false);
     }
   };
 
@@ -239,6 +350,8 @@ export const WebPushDiagnosticsPanel: React.FC<WebPushDiagnosticsPanelProps> = (
         return;
       }
 
+      const directSub = await getCurrentBrowserPushSubscription();
+
       const res = await fetch('/api/superadmin/push/test-send', {
         method: 'POST',
         headers: {
@@ -254,6 +367,7 @@ export const WebPushDiagnosticsPanel: React.FC<WebPushDiagnosticsPanelProps> = (
           mode,
           targetRole: mode === 'role' ? role : undefined,
           subscriberId: mode === 'subscriber' ? subscriberId : undefined,
+          directSubscription: directSub,
         }),
       });
 
@@ -355,6 +469,20 @@ export const WebPushDiagnosticsPanel: React.FC<WebPushDiagnosticsPanelProps> = (
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={handleQuickDirectPushTest}
+            disabled={quickDirectBusy}
+            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold neon-emerald-btn flex items-center gap-1.5 cursor-pointer transition disabled:opacity-60"
+          >
+            {quickDirectBusy ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Zap className="w-3.5 h-3.5" />
+            )}
+            <span>{quickDirectBusy ? 'Envoi direct...' : 'Test rapide Push direct'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setAutoRefresh((v) => !v)}
             className={`px-3 py-2 rounded-xl text-[11px] font-bold border flex items-center gap-1.5 transition cursor-pointer ${
               autoRefresh
@@ -377,6 +505,24 @@ export const WebPushDiagnosticsPanel: React.FC<WebPushDiagnosticsPanelProps> = (
           </button>
         </div>
       </div>
+
+      {/* Live Service Worker Receipt Confirmation Banner */}
+      {swLiveReceipt && (
+        <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <p className="font-bold">
+                Alerte Push reçue en direct par le Service Worker : {swLiveReceipt.title}
+              </p>
+              <p className="text-[11px] text-emerald-800 truncate">{swLiveReceipt.body}</p>
+            </div>
+          </div>
+          <span className="text-[10px] font-mono text-emerald-700 shrink-0">
+            {formatFrenchDateTime(swLiveReceipt.receivedAt)}
+          </span>
+        </div>
+      )}
 
       {/* 3-Column Live Health Matrix */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
@@ -457,7 +603,7 @@ export const WebPushDiagnosticsPanel: React.FC<WebPushDiagnosticsPanelProps> = (
             <p>
               Service Worker :{' '}
               <strong className={localDiag?.serviceWorkerActive ? 'text-emerald-700' : 'text-amber-700'}>
-                {localDiag?.serviceWorkerActive ? 'Actif (/sw.js)' : 'Inactif'}
+                {localDiag?.serviceWorkerActive ? 'Actif' : 'Inactif'}
               </strong>
             </p>
             <p>

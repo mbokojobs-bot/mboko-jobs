@@ -6,18 +6,29 @@ const DEFAULT_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_KPIkwdA5cZcwhXkKr4bx_Q_
 let cachedClient: SupabaseClient | null = null;
 let cachedAdminClient: SupabaseClient | null = null;
 const unavailableTables = new Set<string>();
+const NEVER_BLACKLIST_TABLES = new Set([
+  'profiles',
+  'push_subscriptions',
+  'app_settings',
+  'company_verifications',
+]);
+
+function readEnv(name: string): string {
+  const raw = process.env[name];
+  return typeof raw === 'string' ? raw.trim() : '';
+}
 
 export function getSupabaseUrl(): string {
-  return process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL;
+  return readEnv('SUPABASE_URL') || readEnv('VITE_SUPABASE_URL') || DEFAULT_SUPABASE_URL;
 }
 
 export function hasSupabaseAdminKey(): boolean {
-  return Boolean(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY);
+  return Boolean(readEnv('SUPABASE_SECRET_KEY') || readEnv('SUPABASE_SERVICE_ROLE_KEY'));
 }
 
 export function getSupabaseAdminClient(): SupabaseClient | null {
   if (cachedAdminClient) return cachedAdminClient;
-  const secretKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const secretKey = readEnv('SUPABASE_SECRET_KEY') || readEnv('SUPABASE_SERVICE_ROLE_KEY');
   if (!secretKey) return null;
 
   cachedAdminClient = createClient(getSupabaseUrl(), secretKey, {
@@ -34,10 +45,10 @@ export function getSupabaseClient(): SupabaseClient | null {
 
   const url = getSupabaseUrl();
   const key =
-    process.env.SUPABASE_SECRET_KEY ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_PUBLISHABLE_KEY ||
-    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    readEnv('SUPABASE_SECRET_KEY') ||
+    readEnv('SUPABASE_SERVICE_ROLE_KEY') ||
+    readEnv('SUPABASE_PUBLISHABLE_KEY') ||
+    readEnv('VITE_SUPABASE_PUBLISHABLE_KEY') ||
     DEFAULT_SUPABASE_PUBLISHABLE_KEY;
 
   if (!url || !key) {
@@ -60,6 +71,12 @@ function isExpectedRestriction(message: string): boolean {
   );
 }
 
+function markTableIfUnavailable(table: string, message: string): void {
+  if (!NEVER_BLACKLIST_TABLES.has(table) && isExpectedRestriction(message)) {
+    unavailableTables.add(table);
+  }
+}
+
 export async function insertIntoSupabase<T extends Record<string, any>>(
   table: string,
   payload: T
@@ -68,7 +85,7 @@ export async function insertIntoSupabase<T extends Record<string, any>>(
     return { ok: false, error: 'Supabase table unavailable' };
   }
 
-  const supabase = getSupabaseClient();
+  const supabase = getSupabaseAdminClient() || getSupabaseClient();
   if (!supabase) {
     return { ok: false, error: 'Supabase client not initialized' };
   }
@@ -76,9 +93,8 @@ export async function insertIntoSupabase<T extends Record<string, any>>(
   try {
     const { data, error } = await supabase.from(table).insert(payload).select().single();
     if (error) {
-      if (isExpectedRestriction(error.message)) {
-        unavailableTables.add(table);
-      } else {
+      markTableIfUnavailable(table, error.message);
+      if (!isExpectedRestriction(error.message)) {
         console.warn(`[Supabase] Insert into "${table}" warning:`, error.message);
       }
       return { ok: false, error: error.message };
@@ -99,7 +115,7 @@ export async function upsertIntoSupabase<T extends Record<string, any>>(
     return { ok: false, error: 'Supabase table unavailable' };
   }
 
-  const supabase = getSupabaseClient();
+  const supabase = getSupabaseAdminClient() || getSupabaseClient();
   if (!supabase) {
     return { ok: false, error: 'Supabase client not initialized' };
   }
@@ -111,9 +127,8 @@ export async function upsertIntoSupabase<T extends Record<string, any>>(
       .select()
       .single();
     if (error) {
-      if (isExpectedRestriction(error.message)) {
-        unavailableTables.add(table);
-      } else {
+      markTableIfUnavailable(table, error.message);
+      if (!isExpectedRestriction(error.message)) {
         console.warn(`[Supabase] Upsert into "${table}" warning:`, error.message);
       }
       return { ok: false, error: error.message };
@@ -133,7 +148,7 @@ export async function selectFromSupabase<T = any>(
     return { ok: false, error: 'Supabase table unavailable' };
   }
 
-  const supabase = getSupabaseClient();
+  const supabase = getSupabaseAdminClient() || getSupabaseClient();
   if (!supabase) {
     return { ok: false, error: 'Supabase client not initialized' };
   }
@@ -145,9 +160,8 @@ export async function selectFromSupabase<T = any>(
       : await query;
 
     if (error) {
-      if (isExpectedRestriction(error.message)) {
-        unavailableTables.add(table);
-      } else {
+      markTableIfUnavailable(table, error.message);
+      if (!isExpectedRestriction(error.message)) {
         console.warn(`[Supabase] Select from "${table}" warning:`, error.message);
       }
       return { ok: false, error: error.message };

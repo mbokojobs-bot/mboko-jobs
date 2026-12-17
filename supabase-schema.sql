@@ -210,9 +210,12 @@ CREATE POLICY "Public read opportunities" ON public.opportunities FOR SELECT USI
 DROP POLICY IF EXISTS "Public read notifications" ON public.notifications;
 CREATE POLICY "Public read notifications" ON public.notifications FOR SELECT USING (true);
 
--- Profil utilisateur : propriétaire lit/met à jour son propre profil
+-- Profil utilisateur : propriétaire lit, crée et met à jour son propre profil
 DROP POLICY IF EXISTS "Users read own profile" ON public.profiles;
 CREATE POLICY "Users read own profile" ON public.profiles FOR SELECT USING (auth.uid() = id);
+
+DROP POLICY IF EXISTS "Users insert own profile" ON public.profiles;
+CREATE POLICY "Users insert own profile" ON public.profiles FOR INSERT WITH CHECK (auth.uid() = id);
 
 DROP POLICY IF EXISTS "Users update own profile" ON public.profiles;
 CREATE POLICY "Users update own profile" ON public.profiles FOR UPDATE USING (auth.uid() = id);

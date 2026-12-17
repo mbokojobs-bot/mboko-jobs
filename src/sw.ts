@@ -9,6 +9,7 @@ const ACTIVE_RUNTIME_CACHES = new Set([MEDIA_CACHE_NAME, API_CACHE_NAME]);
 interface SWNotificationOptions extends NotificationOptions {
   vibrate?: number[];
   timestamp?: number;
+  renotify?: boolean;
 }
 
 interface SWWindowClient {
@@ -16,6 +17,7 @@ interface SWWindowClient {
   focused?: boolean;
   focus?: () => Promise<SWWindowClient>;
   navigate?: (url: string) => Promise<SWWindowClient>;
+  postMessage?: (message: unknown) => void;
 }
 
 interface SWGlobalScope {
@@ -96,19 +98,36 @@ self.addEventListener('push', (event: any) => {
   }
 
   const title = payload.title || 'Mboko Jobs Cameroun';
+  const body = payload.body || 'Nouvelle opportunité disponible sur Mboko Jobs.';
+  const url = payload.url || '/#/annonces-concours';
   const options: SWNotificationOptions = {
-    body: payload.body || 'Nouvelle opportunité disponible sur Mboko Jobs.',
+    body,
     icon: payload.icon || '/pwa-192x192.png',
     badge: payload.badge || '/pwa-192x192.png',
     tag: payload.tag || `mboko-notif-${Date.now()}`,
+    renotify: true,
+    silent: false,
     vibrate: [200, 100, 200],
     timestamp: payload.timestamp || Date.now(),
-    data: {
-      url: payload.url || '/#/annonces-concours',
-    },
+    data: { url },
   };
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(title, options),
+      self.clients
+        .matchAll({ type: 'window', includeUncontrolled: true })
+        .then((clientList) => {
+          for (const client of clientList) {
+            client.postMessage?.({
+              type: 'MBOKO_PUSH_RECEIVED',
+              payload: { title, body, url, receivedAt: new Date().toISOString() },
+            });
+          }
+        })
+        .catch(() => {}),
+    ])
+  );
 });
 
 self.addEventListener('notificationclick', (event: any) => {

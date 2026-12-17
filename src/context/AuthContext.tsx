@@ -20,7 +20,7 @@ export interface UserProfile {
   rccmNumber?: string;
 }
 
-const SUPERADMIN_EMAIL = 'mbokojobs@gmail.com';
+export const SUPERADMIN_EMAIL = 'mbokojobs@gmail.com';
 
 interface AuthContextType {
   currentUser: UserProfile | null;
@@ -36,10 +36,10 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-function isVerifiedSuperAdminEmail(email?: string | null, emailVerified?: boolean): boolean {
+export function isVerifiedSuperAdminEmail(email?: string | null, emailVerified?: boolean): boolean {
   return Boolean(
     email &&
-      email.toLowerCase() === SUPERADMIN_EMAIL &&
+      email.trim().toLowerCase() === SUPERADMIN_EMAIL &&
       emailVerified === true
   );
 }
@@ -94,6 +94,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           email: raw.email || firebaseUser.email || '',
           role: superAdminByToken ? 'superadmin' : raw.role || 'candidat',
         };
+        if (superAdminByToken && raw.role !== 'superadmin') {
+          setDoc(userDocRef, profile, { merge: true }).catch(() => {});
+        }
       } else {
         profile = {
           id: firebaseUser.uid,
@@ -161,8 +164,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [syncUserFromSources]);
 
   const login = (user: UserProfile) => {
-    localStorage.setItem('mboko_jobs_user', JSON.stringify(user));
-    setCurrentUser(user);
+    const fbUser = auth.currentUser;
+    const normalizedUser: UserProfile =
+      isVerifiedSuperAdminEmail(fbUser?.email, fbUser?.emailVerified)
+        ? { ...user, role: 'superadmin' }
+        : user;
+    localStorage.setItem('mboko_jobs_user', JSON.stringify(normalizedUser));
+    setCurrentUser(normalizedUser);
     setIsAuthOpen(false);
   };
 

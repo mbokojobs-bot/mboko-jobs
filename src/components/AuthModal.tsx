@@ -25,7 +25,7 @@ import {
 } from 'firebase/auth';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
-import type { UserProfile } from '../context/AuthContext';
+import { isVerifiedSuperAdminEmail, type UserProfile } from '../context/AuthContext';
 import { APP_IMAGES, handleImageFallback } from '../lib/images';
 
 export type { UserProfile };
@@ -172,15 +172,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             .catch(() => null),
         ]);
 
+        const isAdmin =
+          isVerifiedSuperAdminEmail(firebaseUser.email, firebaseUser.emailVerified) ||
+          Boolean(meRes?.isSuperAdmin);
+
         let userData: UserProfile;
         if (userSnap && userSnap.exists()) {
           userData = userSnap.data() as UserProfile;
+          if (isAdmin && userData.role !== 'superadmin') {
+            userData = { ...userData, id: firebaseUser.uid, role: 'superadmin' };
+            setDoc(doc(db, 'users', firebaseUser.uid), userData, { merge: true }).catch(() => {});
+          }
         } else {
           userData = {
             id: firebaseUser.uid,
             name: firebaseUser.displayName || 'Utilisateur Mboko',
             email: firebaseUser.email || email.trim(),
-            role: meRes?.isSuperAdmin ? 'superadmin' : role,
+            role: isAdmin ? 'superadmin' : role,
             phone,
             city,
             avatarUrl: '',
@@ -188,7 +196,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           setDoc(doc(db, 'users', firebaseUser.uid), userData, { merge: true }).catch(() => {});
         }
 
-        if (meRes?.isSuperAdmin) {
+        if (isAdmin) {
           userData.role = 'superadmin';
         }
         if (meRes?.verification) {
@@ -241,25 +249,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           .catch(() => null),
       ]);
 
+      const isAdmin =
+        isVerifiedSuperAdminEmail(firebaseUser.email, firebaseUser.emailVerified) ||
+        Boolean(meRes?.isSuperAdmin);
+
       let userData: UserProfile;
       if (userSnap && userSnap.exists()) {
         userData = userSnap.data() as UserProfile;
+        if (isAdmin && userData.role !== 'superadmin') {
+          userData = { ...userData, id: firebaseUser.uid, role: 'superadmin' };
+          setDoc(doc(db, 'users', firebaseUser.uid), userData, { merge: true }).catch(() => {});
+        }
       } else {
         userData = {
           id: firebaseUser.uid,
           name: firebaseUser.displayName || 'Utilisateur Mboko',
           email: firebaseUser.email || '',
-          role: meRes?.isSuperAdmin ? 'superadmin' : role,
+          role: isAdmin ? 'superadmin' : role,
           phone: firebaseUser.phoneNumber || '+237 600000000',
           city: city || 'Douala',
           avatarUrl: firebaseUser.photoURL || '',
           verificationStatus:
-            !meRes?.isSuperAdmin && role === 'entreprise' ? 'unsubmitted' : 'approved',
+            !isAdmin && role === 'entreprise' ? 'unsubmitted' : 'approved',
         };
         setDoc(doc(db, 'users', firebaseUser.uid), userData, { merge: true }).catch(() => {});
       }
 
-      if (meRes?.isSuperAdmin) {
+      if (isAdmin) {
         userData.role = 'superadmin';
       }
       if (meRes?.verification) {
@@ -280,6 +296,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setErrorMsg('La fenêtre de connexion Google a été fermée.');
       } else if (err.code === 'auth/popup-blocked') {
         setErrorMsg('Pop-up bloqué par le navigateur. Veuillez autoriser les pop-ups.');
+      } else if (err.code === 'auth/unauthorized-domain') {
+        setErrorMsg(
+          `Domaine non autorisé dans Firebase Auth (${window.location.hostname}). Ajoutez-le dans Firebase Console > Authentication > Settings > Authorized domains.`
+        );
       } else {
         setErrorMsg(err.message || 'Erreur lors de la connexion Google.');
       }

@@ -1,8 +1,26 @@
+import fs from 'fs';
+import path from 'path';
 import type { Request, Response, NextFunction } from 'express';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import firebaseConfig from '../../firebase-applet-config.json';
 
-const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
+function resolveFirebaseProjectId(): string {
+  const fromEnv = process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID;
+  if (fromEnv && fromEnv.trim()) return fromEnv.trim();
+
+  try {
+    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(configPath)) {
+      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8')) as { projectId?: string };
+      if (parsed.projectId) return parsed.projectId;
+    }
+  } catch {
+    // Fallback to public Firebase project ID
+  }
+
+  return 'gen-lang-client-0583662114';
+}
+
+const FIREBASE_PROJECT_ID = resolveFirebaseProjectId();
 const FIREBASE_JWKS = createRemoteJWKSet(
   new URL(
     'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'

@@ -33,9 +33,11 @@ import {
   Trash2,
   Award,
   RotateCcw,
+  Activity,
 } from 'lucide-react';
 import { useAuth, type UserProfile } from '../context/AuthContext';
 import { SectorTrendsChart } from '../components/SectorTrendsChart';
+import { WebPushDiagnosticsPanel } from '../components/WebPushDiagnosticsPanel';
 import {
   exportAccountsToPdf,
   exportSingleAccountToPdf,
@@ -106,9 +108,9 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   onOpenAuth,
 }) => {
   const { currentUser, getIdToken } = useAuth();
-  const [activeSection, setActiveSection] = useState<'accounts' | 'opportunities' | 'verifications'>(
-    'accounts'
-  );
+  const [activeSection, setActiveSection] = useState<
+    'accounts' | 'opportunities' | 'verifications' | 'push-diagnostics'
+  >('accounts');
 
   // Registered accounts state + Date Range Filter
   const [accounts, setAccounts] = useState<UserProfile[]>([]);
@@ -1001,6 +1003,19 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
         >
           <FileText className="w-4 h-4" />
           <span>Validation Entreprises ({metrics.pendingCompanies} en attente)</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSection('push-diagnostics')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
+            activeSection === 'push-diagnostics'
+              ? 'bg-emerald-600 text-white neon-emerald-btn'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Activity className="w-4 h-4" />
+          <span>Diagnostic Push ({metrics.pushSubscribers})</span>
         </button>
       </div>
 
@@ -1978,6 +1993,19 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
               )}
             </>
           )}
+
+          {/* TAB 4: REAL-TIME WEB PUSH DIAGNOSTICS (SUPABASE) */}
+          {activeSection === 'push-diagnostics' && (
+            <WebPushDiagnosticsPanel
+              getIdToken={getIdToken}
+              currentUserId={currentUser?.id}
+              currentUserEmail={currentUser?.email}
+              onSubscriberCountChange={(count) =>
+                setMetrics((prev) => ({ ...prev, pushSubscribers: count }))
+              }
+              onNotifyToast={(toast) => setToastMsg(toast)}
+            />
+          )}
         </section>
 
         {/* Right Panel: Push & Notification Broadcaster */}
@@ -2038,6 +2066,15 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                 Tester sur cet écran
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveSection('push-diagnostics')}
+              className="w-full py-2 px-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-[11px] font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Activity className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Ouvrir le diagnostic temps réel ({metrics.pushSubscribers})</span>
+            </button>
           </div>
 
           <form onSubmit={handleBroadcastPush} className="space-y-3.5">

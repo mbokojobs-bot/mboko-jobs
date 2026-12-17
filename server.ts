@@ -50,9 +50,12 @@ import {
 } from "./src/server/authMiddleware";
 import {
   ensureVapidReady,
+  getPushDiagnosticsSnapshot,
   getSubscriptionCount,
   removePushSubscription,
+  removePushSubscriptionById,
   savePushSubscription,
+  sendDiagnosticPush,
   sendPushBroadcast,
 } from "./src/server/pushService";
 
@@ -1071,6 +1074,104 @@ export function createApiApp(): express.Express {
       failed: result.failed,
     });
   });
+
+  app.get(
+    "/api/superadmin/push/diagnostics",
+    requireSuperAdmin,
+    async (_req: AuthenticatedRequest, res) => {
+      try {
+        const snapshot = await getPushDiagnosticsSnapshot();
+        res.json({
+          success: true,
+          diagnostics: snapshot,
+        });
+      } catch (err) {
+        console.error("Error in GET /api/superadmin/push/diagnostics:", err);
+        res.status(500).json({
+          success: false,
+          message: "Impossible de charger le diagnostic Web Push.",
+        });
+      }
+    }
+  );
+
+  app.post(
+    "/api/superadmin/push/test-send",
+    requireSuperAdmin,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const { title, body, url, mode, targetRole, subscriberId } = req.body || {};
+        const cleanTitle = String(title || "Mboko Jobs — Test Diagnostic Push").trim().slice(0, 140);
+        const cleanBody = String(
+          body || "Test en temps réel envoyé depuis le panneau de diagnostic Super Admin."
+        )
+          .trim()
+          .slice(0, 320);
+
+        const resolvedMode =
+          mode === "subscriber" ? "subscriber" : mode === "role" ? "role" : "all";
+
+        if (resolvedMode === "subscriber" && !subscriberId) {
+          return res.status(400).json({
+            success: false,
+            message: "Veuillez sélectionner un appareil abonné cible.",
+          });
+        }
+
+        const safeUrl =
+          typeof url === "string" && (url.startsWith("/") || url.startsWith("#"))
+            ? url
+            : "/#/annonces-concours";
+
+        const report = await sendDiagnosticPush({
+          title: cleanTitle,
+          body: cleanBody,
+          url: safeUrl,
+          mode: resolvedMode,
+          targetRole: targetRole ? String(targetRole) : undefined,
+          subscriberId: subscriberId ? String(subscriberId) : undefined,
+        });
+
+        res.json({
+          success: true,
+          report,
+        });
+      } catch (err) {
+        console.error("Error in POST /api/superadmin/push/test-send:", err);
+        res.status(500).json({
+          success: false,
+          message: "Erreur lors de l'envoi du test Push temps réel.",
+        });
+      }
+    }
+  );
+
+  app.delete(
+    "/api/superadmin/push/subscribers/:id",
+    requireSuperAdmin,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const subscriberId = String(req.params.id || "").trim();
+        if (!/^[a-f0-9]{16}$/i.test(subscriberId)) {
+          return res.status(400).json({
+            success: false,
+            message: "Identifiant d'abonné invalide.",
+          });
+        }
+        const removed = await removePushSubscriptionById(subscriberId);
+        res.json({
+          success: true,
+          removed,
+        });
+      } catch (err) {
+        console.error("Error in DELETE /api/superadmin/push/subscribers/:id:", err);
+        res.status(500).json({
+          success: false,
+          message: "Impossible de supprimer cet abonnement Push.",
+        });
+      }
+    }
+  );
 
   // ==========================================
   // COMPANY VERIFICATION & SUPERADMIN RBAC ROUTES

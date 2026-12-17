@@ -1,9 +1,11 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import * as webpush from 'web-push';
 import {
   getSupabaseAdminClient,
   getSupabaseClient,
+  hasSupabaseAdminKey,
   insertIntoSupabase,
   selectFromSupabase,
   upsertIntoSupabase,
@@ -19,6 +21,54 @@ export interface StoredPushSubscription {
   userEmail?: string | null;
   userRole?: string | null;
   createdAt: string;
+  storageSource?: 'supabase-sql' | 'supabase-storage' | 'memory';
+}
+
+export interface SanitizedPushSubscriber {
+  id: string;
+  provider: string;
+  endpointHost: string;
+  userUid: string | null;
+  userEmail: string | null;
+  userRole: string;
+  createdAt: string;
+  storageSource: 'supabase-sql' | 'supabase-storage' | 'memory';
+}
+
+export interface PushDeliveryResultItem {
+  subscriberId: string;
+  provider: string;
+  endpointHost: string;
+  userEmail: string | null;
+  userRole: string;
+  ok: boolean;
+  statusCode: number | null;
+  durationMs: number;
+  errorMessage?: string;
+  pruned?: boolean;
+}
+
+export interface PushDiagnosticsSnapshot {
+  checkedAt: string;
+  vapidReady: boolean;
+  vapidPersistent: boolean;
+  vapidSource: 'env' | 'supabase-sql' | 'supabase-storage' | 'tmp-cache' | 'generated';
+  vapidPublicKeyPreview: string;
+  supabaseAdminConfigured: boolean;
+  supabaseTableReady: boolean;
+  supabaseTableError: string | null;
+  counts: {
+    total: number;
+    supabaseSql: number;
+    supabaseStorage: number;
+    memory: number;
+    byRole: {
+      candidat: number;
+      entreprise: number;
+      superadmin: number;
+    };
+  };
+  subscribers: SanitizedPushSubscriber[];
 }
 
 const VAPID_FILE = process.env.VERCEL
@@ -32,8 +82,50 @@ const subscriptionsMemory = new Map<string, StoredPushSubscription>();
 
 let vapidPublicKey = process.env.VAPID_PUBLIC_KEY || '';
 let vapidPrivateKey = process.env.VAPID_PRIVATE_KEY || '';
+let vapidSource: PushDiagnosticsSnapshot['vapidSource'] =
+  process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY ? 'env' : 'generated';
 let vapidInitPromise: Promise<void> | null = null;
 let vapidReady = false;
+
+export function hashEndpoint(endpoint: string): string {
+  return crypto.createHash('sha256').update(endpoint).digest('hex').slice(0, 16);
+}
+
+function detectPushProvider(endpoint: string): { provider: string; host: string } {
+  try {
+    const parsed = new URL(endpoint);
+    const host = parsed.hostname.toLowerCase();
+    if (host.includes('fcm.googleapis.com') || host.includes('android.googleapis.com')) {
+      return { provider: 'Chrome / Android (FCM)', host };
+    }
+    if (host.includes('push.services.mozilla.com')) {
+      return { provider: 'Firefox (Mozilla)', host };
+    }
+    if (host.includes('push.apple.com')) {
+      return { provider: 'Safari / iOS (APNs)', host };
+    }
+    if (host.includes('notify.windows.com')) {
+      return { provider: 'Edge / Windows (WNS)', host };
+    }
+    return { provider: 'Web Push Standard', host };
+  } catch {
+    return { provider: 'Web Push', host: 'endpoint-inconnu' };
+  }
+}
+
+function sanitizeSubscriber(sub: StoredPushSubscription): SanitizedPushSubscriber {
+  const { provider, host } = detectPushProvider(sub.endpoint);
+  return {
+    id: hashEndpoint(sub.endpoint),
+    provider,
+    endpointHost: host,
+    userUid: sub.userUid || null,
+    userEmail: sub.userEmail || null,
+    userRole: sub.userRole || 'candidat',
+    createdAt: sub.createdAt,
+    storageSource: sub.storageSource || 'memory',
+  };
+}
 
 async function readStorageJson<T>(filePath: string): Promise<T | null> {
   const admin = getSupabaseAdminClient();
@@ -67,8 +159,11 @@ async function loadVapidKeysAsync(): Promise<void> {
 
   // 1. Environment variables (highest priority & fastest)
   if (!vapidPublicKey || !vapidPrivateKey) {
-    vapidPublicKey = process.env.VAPID_PUBLIC_KEY || '';
-    vapidPrivateKey = process.env.VAPID_PRIVATE_KEY || '';
+    if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
+      vapidPublicKey = process.env.VAPID_PUBLIC_KEY;
+      vapidPrivateKey = process.env.VAPID_PRIVATE_KEY;
+      vapidSource = 'env';
+    }
   }
 
   // 2. Local /tmp cache
@@ -79,6 +174,7 @@ async function loadVapidKeysAsync(): Promise<void> {
         if (parsed.publicKey && parsed.privateKey) {
           vapidPublicKey = parsed.publicKey;
           vapidPrivateKey = parsed.privateKey;
+          vapidSource = 'tmp-cache';
         }
       }
     } catch {
@@ -99,6 +195,7 @@ async function loadVapidKeysAsync(): Promise<void> {
         if (data?.value?.publicKey && data?.value?.privateKey) {
           vapidPublicKey = data.value.publicKey;
           vapidPrivateKey = data.value.privateKey;
+          vapidSource = 'supabase-sql';
         }
       } catch {
         // Table may not exist yet; check Storage fallback below
@@ -114,6 +211,7 @@ async function loadVapidKeysAsync(): Promise<void> {
     if (fromStorage?.publicKey && fromStorage?.privateKey) {
       vapidPublicKey = fromStorage.publicKey;
       vapidPrivateKey = fromStorage.privateKey;
+      vapidSource = 'supabase-storage';
     }
   }
 
@@ -122,8 +220,9 @@ async function loadVapidKeysAsync(): Promise<void> {
     const generated = webpush.generateVAPIDKeys();
     vapidPublicKey = generated.publicKey;
     vapidPrivateKey = generated.privateKey;
+    vapidSource = 'generated';
 
-    await Promise.all([
+    const [tableRes] = await Promise.all([
       upsertIntoSupabase(
         'app_settings',
         {
@@ -132,12 +231,18 @@ async function loadVapidKeysAsync(): Promise<void> {
           updated_at: new Date().toISOString(),
         },
         'key'
-      ).catch(() => {}),
+      ).catch(() => ({ ok: false })),
       writeStorageJson(STORAGE_VAPID_PATH, {
         publicKey: vapidPublicKey,
         privateKey: vapidPrivateKey,
       }),
     ]);
+
+    if (tableRes?.ok) {
+      vapidSource = 'supabase-sql';
+    } else if (getSupabaseAdminClient()) {
+      vapidSource = 'supabase-storage';
+    }
   }
 
   try {
@@ -171,7 +276,10 @@ export function getPublicVapidKey(): string {
 
 export function isVapidPersistent(): boolean {
   return Boolean(
-    (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) || getSupabaseAdminClient()
+    (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) ||
+      vapidSource === 'supabase-sql' ||
+      vapidSource === 'supabase-storage' ||
+      getSupabaseAdminClient()
   );
 }
 
@@ -183,7 +291,7 @@ async function syncSubscriptionsToStorageFallback(): Promise<void> {
 export async function savePushSubscription(sub: StoredPushSubscription): Promise<void> {
   if (!sub.endpoint || !sub.keys?.p256dh || !sub.keys?.auth) return;
   await ensureVapidReady();
-  subscriptionsMemory.set(sub.endpoint, sub);
+  subscriptionsMemory.set(sub.endpoint, { ...sub, storageSource: 'memory' });
 
   const supabase = getSupabaseClient();
   let savedToTable = false;
@@ -201,7 +309,10 @@ export async function savePushSubscription(sub: StoredPushSubscription): Promise
         },
         { onConflict: 'endpoint' }
       );
-      if (!error) savedToTable = true;
+      if (!error) {
+        savedToTable = true;
+        subscriptionsMemory.set(sub.endpoint, { ...sub, storageSource: 'supabase-sql' });
+      }
     } catch {
       const ins = await insertIntoSupabase('push_subscriptions', {
         endpoint: sub.endpoint,
@@ -213,6 +324,9 @@ export async function savePushSubscription(sub: StoredPushSubscription): Promise
         created_at: sub.createdAt,
       });
       savedToTable = ins.ok;
+      if (savedToTable) {
+        subscriptionsMemory.set(sub.endpoint, { ...sub, storageSource: 'supabase-sql' });
+      }
     }
   }
 
@@ -221,8 +335,11 @@ export async function savePushSubscription(sub: StoredPushSubscription): Promise
     const existing = (await readStorageJson<StoredPushSubscription[]>(STORAGE_SUBS_PATH)) || [];
     for (const item of existing) {
       if (item?.endpoint && !subscriptionsMemory.has(item.endpoint)) {
-        subscriptionsMemory.set(item.endpoint, item);
+        subscriptionsMemory.set(item.endpoint, { ...item, storageSource: 'supabase-storage' });
       }
+    }
+    if (getSupabaseAdminClient()) {
+      subscriptionsMemory.set(sub.endpoint, { ...sub, storageSource: 'supabase-storage' });
     }
     await syncSubscriptionsToStorageFallback();
   }
@@ -241,50 +358,248 @@ export async function removePushSubscription(endpoint: string): Promise<void> {
   await syncSubscriptionsToStorageFallback();
 }
 
-async function getAllSubscriptions(
-  extraSubscriptions?: StoredPushSubscription[]
-): Promise<StoredPushSubscription[]> {
-  const merged = new Map<string, StoredPushSubscription>(subscriptionsMemory);
+export async function removePushSubscriptionById(subscriberId: string): Promise<boolean> {
+  const all = await getAllSubscriptions();
+  const match = all.find((sub) => hashEndpoint(sub.endpoint) === subscriberId);
+  if (!match) return false;
+  await removePushSubscription(match.endpoint);
+  return true;
+}
 
-  if (Array.isArray(extraSubscriptions)) {
-    for (const sub of extraSubscriptions) {
-      if (sub?.endpoint && sub?.keys?.p256dh && sub?.keys?.auth && !merged.has(sub.endpoint)) {
-        merged.set(sub.endpoint, sub);
-      }
-    }
-  }
+async function getAllSubscriptionsWithMeta(extraSubscriptions?: StoredPushSubscription[]): Promise<{
+  list: StoredPushSubscription[];
+  supabaseTableReady: boolean;
+  supabaseTableError: string | null;
+  sqlCount: number;
+  storageCount: number;
+  memoryCount: number;
+}> {
+  const merged = new Map<string, StoredPushSubscription>();
+  let sqlCount = 0;
+  let storageCount = 0;
+  let memoryCount = 0;
 
+  // 1. Live Supabase SQL `push_subscriptions` table (authoritative when available)
   const dbRes = await selectFromSupabase<any>('push_subscriptions', 'created_at', 500);
+  const supabaseTableReady = dbRes.ok;
+  const supabaseTableError = dbRes.ok ? null : dbRes.error || null;
+
   if (dbRes.ok && Array.isArray(dbRes.data)) {
     for (const row of dbRes.data) {
-      if (row.endpoint && row.p256dh && row.auth_key && !merged.has(row.endpoint)) {
+      if (row.endpoint && row.p256dh && row.auth_key) {
+        sqlCount += 1;
         merged.set(row.endpoint, {
           endpoint: row.endpoint,
           keys: { p256dh: row.p256dh, auth: row.auth_key },
           userUid: row.user_uid,
           userEmail: row.user_email,
-          userRole: row.user_role,
-          createdAt: row.created_at,
+          userRole: row.user_role || 'candidat',
+          createdAt: row.created_at || new Date().toISOString(),
+          storageSource: 'supabase-sql',
         });
       }
     }
   } else {
+    // 2. Supabase Storage fallback
     const fromStorage = await readStorageJson<StoredPushSubscription[]>(STORAGE_SUBS_PATH);
     if (Array.isArray(fromStorage)) {
       for (const item of fromStorage) {
         if (item?.endpoint && item?.keys?.p256dh && item?.keys?.auth && !merged.has(item.endpoint)) {
-          merged.set(item.endpoint, item);
+          storageCount += 1;
+          merged.set(item.endpoint, { ...item, storageSource: 'supabase-storage' });
         }
       }
     }
   }
 
-  return Array.from(merged.values());
+  // 3. In-memory runtime subscribers (not yet in SQL/Storage)
+  for (const [endpoint, sub] of subscriptionsMemory.entries()) {
+    if (!merged.has(endpoint)) {
+      memoryCount += 1;
+      merged.set(endpoint, { ...sub, storageSource: sub.storageSource || 'memory' });
+    }
+  }
+
+  // 4. Extra subscriptions if passed explicitly
+  if (Array.isArray(extraSubscriptions)) {
+    for (const sub of extraSubscriptions) {
+      if (sub?.endpoint && sub?.keys?.p256dh && sub?.keys?.auth && !merged.has(sub.endpoint)) {
+        memoryCount += 1;
+        merged.set(sub.endpoint, { ...sub, storageSource: 'memory' });
+      }
+    }
+  }
+
+  const list = Array.from(merged.values()).sort(
+    (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  );
+
+  return {
+    list,
+    supabaseTableReady,
+    supabaseTableError,
+    sqlCount,
+    storageCount,
+    memoryCount,
+  };
+}
+
+async function getAllSubscriptions(
+  extraSubscriptions?: StoredPushSubscription[]
+): Promise<StoredPushSubscription[]> {
+  const { list } = await getAllSubscriptionsWithMeta(extraSubscriptions);
+  return list;
 }
 
 export async function getSubscriptionCount(): Promise<number> {
   const subs = await getAllSubscriptions();
   return subs.length;
+}
+
+export async function getPushDiagnosticsSnapshot(): Promise<PushDiagnosticsSnapshot> {
+  const pubKey = await ensureVapidReady();
+  const { list, supabaseTableReady, supabaseTableError, sqlCount, storageCount, memoryCount } =
+    await getAllSubscriptionsWithMeta();
+
+  const sanitized = list.map(sanitizeSubscriber);
+  const byRole = {
+    candidat: sanitized.filter((s) => s.userRole === 'candidat').length,
+    entreprise: sanitized.filter((s) => s.userRole === 'entreprise').length,
+    superadmin: sanitized.filter((s) => s.userRole === 'superadmin').length,
+  };
+
+  const preview =
+    pubKey.length > 24 ? `${pubKey.slice(0, 14)}…${pubKey.slice(-8)}` : pubKey || 'Non générée';
+
+  return {
+    checkedAt: new Date().toISOString(),
+    vapidReady,
+    vapidPersistent: isVapidPersistent(),
+    vapidSource,
+    vapidPublicKeyPreview: preview,
+    supabaseAdminConfigured: hasSupabaseAdminKey(),
+    supabaseTableReady,
+    supabaseTableError,
+    counts: {
+      total: sanitized.length,
+      supabaseSql: sqlCount,
+      supabaseStorage: storageCount,
+      memory: memoryCount,
+      byRole,
+    },
+    subscribers: sanitized,
+  };
+}
+
+export interface DiagnosticPushSendInput {
+  title: string;
+  body: string;
+  url?: string;
+  mode: 'all' | 'role' | 'subscriber';
+  targetRole?: string;
+  subscriberId?: string;
+}
+
+export async function sendDiagnosticPush(input: DiagnosticPushSendInput): Promise<{
+  checkedAt: string;
+  totalTargeted: number;
+  sent: number;
+  failed: number;
+  pruned: number;
+  totalDurationMs: number;
+  results: PushDeliveryResultItem[];
+}> {
+  const startedAt = Date.now();
+  await ensureVapidReady();
+  const allSubs = await getAllSubscriptions();
+
+  const targets = allSubs.filter((sub) => {
+    if (input.mode === 'subscriber' && input.subscriberId) {
+      return hashEndpoint(sub.endpoint) === input.subscriberId;
+    }
+    if (input.mode === 'role' && input.targetRole) {
+      return (sub.userRole || 'candidat') === input.targetRole;
+    }
+    return true;
+  });
+
+  const payload = JSON.stringify({
+    title: input.title,
+    body: input.body,
+    url: input.url || '/#/annonces-concours',
+    tag: `mboko-diag-${Date.now()}`,
+    icon: '/pwa-192x192.png',
+    badge: '/pwa-192x192.png',
+    timestamp: Date.now(),
+  });
+
+  let sent = 0;
+  let failed = 0;
+  let pruned = 0;
+
+  const results: PushDeliveryResultItem[] = await Promise.all(
+    targets.map(async (sub) => {
+      const subStart = Date.now();
+      const { provider, host } = detectPushProvider(sub.endpoint);
+      const subscriberId = hashEndpoint(sub.endpoint);
+
+      try {
+        const res = await webpush.sendNotification(
+          {
+            endpoint: sub.endpoint,
+            keys: sub.keys,
+          },
+          payload,
+          { TTL: 86400 }
+        );
+        sent += 1;
+        return {
+          subscriberId,
+          provider,
+          endpointHost: host,
+          userEmail: sub.userEmail || null,
+          userRole: sub.userRole || 'candidat',
+          ok: true,
+          statusCode: res?.statusCode || 201,
+          durationMs: Date.now() - subStart,
+        };
+      } catch (err: any) {
+        failed += 1;
+        const statusCode: number | null = typeof err?.statusCode === 'number' ? err.statusCode : null;
+        let wasPruned = false;
+        if (statusCode === 404 || statusCode === 410 || statusCode === 403) {
+          await removePushSubscription(sub.endpoint);
+          pruned += 1;
+          wasPruned = true;
+        }
+        return {
+          subscriberId,
+          provider,
+          endpointHost: host,
+          userEmail: sub.userEmail || null,
+          userRole: sub.userRole || 'candidat',
+          ok: false,
+          statusCode,
+          durationMs: Date.now() - subStart,
+          errorMessage:
+            err?.body?.trim?.() ||
+            err?.message ||
+            (statusCode ? `Erreur Push HTTP ${statusCode}` : 'Échec de livraison Push'),
+          pruned: wasPruned,
+        };
+      }
+    })
+  );
+
+  return {
+    checkedAt: new Date().toISOString(),
+    totalTargeted: targets.length,
+    sent,
+    failed,
+    pruned,
+    totalDurationMs: Date.now() - startedAt,
+    results,
+  };
 }
 
 export interface PushBroadcastInput {

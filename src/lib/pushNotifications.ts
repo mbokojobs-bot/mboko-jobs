@@ -88,6 +88,74 @@ export async function getCurrentBrowserPushSubscription(): Promise<PushSubscript
   }
 }
 
+export interface LocalPushDiagnostics {
+  supported: boolean;
+  permission: NotificationPermission | 'unsupported';
+  serviceWorkerActive: boolean;
+  serviceWorkerScript: string | null;
+  hasSubscription: boolean;
+  endpointHost: string | null;
+  vapidKeyMatchesServer: boolean | null;
+}
+
+export async function inspectLocalPushEnvironment(): Promise<LocalPushDiagnostics> {
+  if (!isPushSupported()) {
+    return {
+      supported: false,
+      permission: 'unsupported',
+      serviceWorkerActive: false,
+      serviceWorkerScript: null,
+      hasSubscription: false,
+      endpointHost: null,
+      vapidKeyMatchesServer: null,
+    };
+  }
+
+  const permission = Notification.permission;
+  let serviceWorkerActive = false;
+  let serviceWorkerScript: string | null = null;
+  let hasSubscription = false;
+  let endpointHost: string | null = null;
+  let vapidKeyMatchesServer: boolean | null = null;
+
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (registration) {
+      serviceWorkerActive = Boolean(registration.active);
+      serviceWorkerScript = registration.active?.scriptURL || null;
+      const sub = await registration.pushManager.getSubscription();
+      if (sub) {
+        hasSubscription = true;
+        try {
+          endpointHost = new URL(sub.endpoint).hostname;
+        } catch {
+          endpointHost = 'endpoint';
+        }
+
+        const keyRes = await fetch('/api/push/vapid-public-key').catch(() => null);
+        const keyData = keyRes ? await keyRes.json().catch(() => null) : null;
+        if (keyRes?.ok && keyData?.publicKey && sub.options?.applicationServerKey) {
+          const expected = urlBase64ToUint8Array(keyData.publicKey);
+          const actual = new Uint8Array(sub.options.applicationServerKey);
+          vapidKeyMatchesServer = uint8ArraysEqual(actual, expected);
+        }
+      }
+    }
+  } catch {
+    // Keep safe defaults
+  }
+
+  return {
+    supported: true,
+    permission,
+    serviceWorkerActive,
+    serviceWorkerScript,
+    hasSubscription,
+    endpointHost,
+    vapidKeyMatchesServer,
+  };
+}
+
 export async function subscribeToSystemPush(options: {
   idToken?: string | null;
   role?: string;

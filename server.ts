@@ -1,7 +1,6 @@
 import express from "express";
 import fs from "fs";
 import path from "path";
-import { createServer as createViteServer } from "vite";
 import multer from "multer";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
@@ -57,8 +56,14 @@ import {
 
 dotenv.config();
 
-const COMPANY_DOCS_DIR = path.resolve(process.cwd(), "uploads", "company-docs");
-fs.mkdirSync(COMPANY_DOCS_DIR, { recursive: true });
+const COMPANY_DOCS_DIR = process.env.VERCEL
+  ? path.join("/tmp", "mboko-company-docs")
+  : path.resolve(process.cwd(), "uploads", "company-docs");
+try {
+  fs.mkdirSync(COMPANY_DOCS_DIR, { recursive: true });
+} catch {
+  // Handled gracefully in serverless environments
+}
 
 const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 },
@@ -168,9 +173,9 @@ async function listAllCompanyVerifications(): Promise<CompanyVerificationRecord[
   );
 }
 
-async function startServer() {
+export function createApiApp(): express.Express {
   const app = express();
-  const PORT = 3000;
+  app.set("trust proxy", 1);
 
   app.use(express.json({ limit: "10mb" }));
   app.use(express.urlencoded({ extended: true, limit: "10mb" }));
@@ -180,6 +185,7 @@ async function startServer() {
     res.json({
       success: true,
       status: "ok",
+      runtime: process.env.VERCEL ? "vercel-serverless" : "node-server",
       integrations: {
         resendConfigured: Boolean(process.env.RESEND_API_KEY),
         supabaseConfigured: Boolean(getSupabaseClient()),
@@ -678,7 +684,19 @@ async function startServer() {
           });
         }
 
+        fs.mkdirSync(COMPANY_DOCS_DIR, { recursive: true });
         fs.writeFileSync(destPath, file.buffer);
+
+        const sbStorageClient = getSupabaseClient();
+        if (sbStorageClient) {
+          sbStorageClient.storage
+            .from("company-docs")
+            .upload(storedFilename, file.buffer, {
+              contentType: file.mimetype,
+              upsert: true,
+            })
+            .catch(() => {});
+        }
 
         const cleanCompanyName = String(companyName || authUser.name || "Entreprise Partenaire").trim();
         const record: CompanyVerificationRecord = {
@@ -796,10 +814,10 @@ async function startServer() {
       }
 
       const resolved = path.resolve(COMPANY_DOCS_DIR, safeName);
-      if (!resolved.startsWith(COMPANY_DOCS_DIR + path.sep) || !fs.existsSync(resolved)) {
-        return res.status(404).json({
+      if (!resolved.startsWith(COMPANY_DOCS_DIR + path.sep)) {
+        return res.status(400).json({
           success: false,
-          message: "Document justificatif introuvable.",
+          message: "Nom de fichier invalide.",
         });
       }
 
@@ -811,9 +829,35 @@ async function startServer() {
         ".png": "image/png",
         ".webp": "image/webp",
       };
-      res.setHeader("Content-Type", mimeMap[ext] || "application/octet-stream");
-      res.setHeader("Content-Disposition", `inline; filename="${safeName}"`);
-      res.sendFile(resolved);
+      const contentType = mimeMap[ext] || "application/octet-stream";
+
+      if (fs.existsSync(resolved)) {
+        res.setHeader("Content-Type", contentType);
+        res.setHeader("Content-Disposition", `inline; filename="${safeName}"`);
+        return res.sendFile(resolved);
+      }
+
+      const sbStorageClient = getSupabaseClient();
+      if (sbStorageClient) {
+        try {
+          const { data: blob, error } = await sbStorageClient.storage
+            .from("company-docs")
+            .download(safeName);
+          if (!error && blob) {
+            const arrayBuffer = await blob.arrayBuffer();
+            res.setHeader("Content-Type", contentType);
+            res.setHeader("Content-Disposition", `inline; filename="${safeName}"`);
+            return res.send(Buffer.from(arrayBuffer));
+          }
+        } catch {
+          // Fall through to 404
+        }
+      }
+
+      return res.status(404).json({
+        success: false,
+        message: "Document justificatif introuvable.",
+      });
     }
   );
 
@@ -1785,6 +1829,15 @@ async function startServer() {
     }
   });
 
+  return app;
+}
+
+export const app = createApiApp();
+export default app;
+
+async function startServer() {
+  const PORT = Number(process.env.PORT) || 3000;
+
   // ==========================================
   // VITE / STATIC SERVING WITH FAST CACHE HEADERS
   // ==========================================
@@ -1803,6 +1856,7 @@ async function startServer() {
 
   if (process.env.NODE_ENV !== "production") {
     const enableHmr = process.env.ENABLE_HMR === "true";
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -1843,4 +1897,6 @@ async function startServer() {
   });
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}

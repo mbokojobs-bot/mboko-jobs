@@ -1,8 +1,15 @@
 import { Resend } from 'resend';
 import nodemailer from 'nodemailer';
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'mbokojobs@gmail.com';
-const DEFAULT_FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'Mboko Jobs <onboarding@resend.dev>';
+function getAdminEmail(): string {
+  return (process.env.ADMIN_EMAIL || 'mbokojobs@gmail.com').trim();
+}
+
+function getFromEmail(): string {
+  return (process.env.RESEND_FROM_EMAIL || 'Mboko Jobs <onboarding@resend.dev>').trim();
+}
+
+const ADMIN_EMAIL = getAdminEmail();
 
 function getResendClient(): Resend | null {
   const apiKey = process.env.RESEND_API_KEY;
@@ -52,7 +59,7 @@ async function dispatchEmail(options: DispatchMailOptions): Promise<{
   if (resend) {
     try {
       const { data, error } = await resend.emails.send({
-        from: DEFAULT_FROM_EMAIL,
+        from: getFromEmail(),
         to: Array.isArray(options.to) ? options.to : [options.to],
         bcc: options.bcc && options.bcc.length > 0 ? options.bcc : undefined,
         replyTo: options.replyTo,

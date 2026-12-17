@@ -15,7 +15,9 @@ export interface StoredPushSubscription {
   createdAt: string;
 }
 
-const VAPID_FILE = path.join(process.cwd(), '.vapid-keys.json');
+const VAPID_FILE = process.env.VERCEL
+  ? path.join('/tmp', '.vapid-keys.json')
+  : path.join(process.cwd(), '.vapid-keys.json');
 const subscriptionsMemory = new Map<string, StoredPushSubscription>();
 
 let vapidPublicKey = process.env.VAPID_PUBLIC_KEY || '';

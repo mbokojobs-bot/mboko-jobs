@@ -31,6 +31,7 @@ import { UserProfile } from './AuthModal';
 import { useAuth } from '../context/AuthContext';
 import {
   getCurrentPushStatus,
+  getCurrentBrowserPushSubscription,
   subscribeToSystemPush,
   unsubscribeFromSystemPush,
   showInstantLocalNotification,
@@ -88,6 +89,8 @@ export const Header: React.FC<HeaderProps> = ({
       const res = await subscribeToSystemPush({
         idToken,
         role: currentUser?.role || 'candidat',
+        userUid: currentUser?.id || null,
+        userEmail: currentUser?.email || null,
       });
       setPushStatus(res.status);
       setPushMessage(res.message);
@@ -100,22 +103,32 @@ export const Header: React.FC<HeaderProps> = ({
     setPushMessage(null);
     try {
       const idToken = await getIdToken();
+      const subscription = await getCurrentBrowserPushSubscription();
       if (idToken) {
         const res = await fetch('/api/push/test', {
           method: 'POST',
-          headers: { Authorization: `Bearer ${idToken}` },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ subscription }),
         });
-        if (res.ok) {
-          setPushMessage('Notification envoyée dans la barre de votre appareil.');
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.sent > 0) {
+          setPushMessage('Notification Push envoyée dans la barre de votre appareil.');
           setPushBusy(false);
           return;
         }
       }
-      await showInstantLocalNotification(
+      const shown = await showInstantLocalNotification(
         'Mboko Jobs — Test Alerte',
         'Vos notifications en haut de écran fonctionnent parfaitement.'
       );
-      setPushMessage('Notification de test affichée.');
+      setPushMessage(
+        shown
+          ? 'Notification de test affichée sur votre appareil.'
+          : 'Autorisez les notifications ci-dessus pour recevoir le test.'
+      );
     } catch {
       setPushMessage("Impossible d'envoyer la notification test.");
     } finally {

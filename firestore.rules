@@ -59,7 +59,7 @@ service cloud.firestore {
           'id', 'uid', 'name', 'email', 'role', 'phone', 'city',
           'specialtyOrSector', 'avatarUrl', 'rccmNumber',
           'verificationStatus', 'verificationDocUrl', 'verificationDocName',
-          'verificationNote', 'createdAt'
+          'verificationNote', 'createdAt', 'lastLoginAt', 'loginCount'
         ]) &&
         data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
@@ -75,7 +75,50 @@ service cloud.firestore {
         (!('verificationDocUrl' in data) || (data.verificationDocUrl is string && data.verificationDocUrl.size() <= 600)) &&
         (!('verificationDocName' in data) || (data.verificationDocName is string && data.verificationDocName.size() <= 255)) &&
         (!('verificationNote' in data) || (data.verificationNote is string && data.verificationNote.size() <= 600)) &&
-        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('lastLoginAt' in data) || (data.lastLoginAt is string && data.lastLoginAt.size() <= 64)) &&
+        (!('loginCount' in data) || (data.loginCount is number && data.loginCount >= 0 && data.loginCount <= 1000000));
+    }
+
+    function isValidCompanyVerification(data) {
+      return data.keys().hasAll(['uid', 'companyName', 'email', 'status']) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'companyName', 'email', 'phone', 'city', 'sector',
+          'rccmNumber', 'docFilename', 'docOriginalName', 'docMimeType',
+          'docUrl', 'status', 'reviewNote', 'submittedAt', 'reviewedAt', 'reviewedBy'
+        ]) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 160 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 100)) &&
+        (!('sector' in data) || (data.sector is string && data.sector.size() <= 180)) &&
+        (!('rccmNumber' in data) || (data.rccmNumber is string && data.rccmNumber.size() <= 120)) &&
+        (!('docFilename' in data) || (data.docFilename is string && data.docFilename.size() <= 255)) &&
+        (!('docOriginalName' in data) || (data.docOriginalName is string && data.docOriginalName.size() <= 255)) &&
+        (!('docMimeType' in data) || (data.docMimeType is string && data.docMimeType.size() <= 100)) &&
+        (!('docUrl' in data) || (data.docUrl is string && data.docUrl.size() <= 600)) &&
+        (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 600)) &&
+        (!('submittedAt' in data) || (data.submittedAt is string && data.submittedAt.size() <= 64)) &&
+        (!('reviewedAt' in data) || data.reviewedAt == null || (data.reviewedAt is string && data.reviewedAt.size() <= 64)) &&
+        (!('reviewedBy' in data) || data.reviewedBy == null || (data.reviewedBy is string && data.reviewedBy.size() <= 180));
+    }
+
+    function isValidPushSubscription(data) {
+      return data.keys().hasAll(['endpoint', 'p256dh', 'auth', 'userUid']) &&
+        data.keys().hasOnly([
+          'endpoint', 'p256dh', 'auth', 'userUid', 'userEmail', 'userRole', 'createdAt', 'updatedAt'
+        ]) &&
+        data.endpoint is string && data.endpoint.size() >= 10 && data.endpoint.size() <= 1000 &&
+        data.p256dh is string && data.p256dh.size() >= 10 && data.p256dh.size() <= 300 &&
+        data.auth is string && data.auth.size() >= 6 && data.auth.size() <= 200 &&
+        data.userUid is string && data.userUid.size() >= 1 && data.userUid.size() <= 128 &&
+        (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 180)) &&
+        (!('userRole' in data) || data.userRole in ['candidat', 'entreprise', 'superadmin']) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
     }
 
     function isValidApplication(data) {
@@ -272,18 +315,49 @@ service cloud.firestore {
           (!('verificationStatus' in incoming()) || incoming().verificationStatus == existing().verificationStatus) &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'phone', 'city', 'specialtyOrSector', 'avatarUrl',
-            'rccmNumber', 'verificationDocUrl', 'verificationDocName'
+            'rccmNumber', 'verificationDocUrl', 'verificationDocName',
+            'lastLoginAt', 'loginCount'
           ])
         )
       );
       allow delete: if isValidId(userId) && isAdmin();
     }
 
-    // Company Verification Dossiers (Managed by Backend + SuperAdmin)
+    // Company Verification Dossiers (Managed by Backend + SuperAdmin, Owner can submit pending)
     match /company_verifications/{uid} {
       allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
       allow list: if isAdmin();
-      allow create, update, delete: if isValidId(uid) && isAdmin();
+      allow create: if isValidId(uid) && isValidCompanyVerification(incoming()) && (
+        isAdmin() || (
+          isOwner(uid) &&
+          incoming().uid == request.auth.uid &&
+          incoming().status == 'pending'
+        )
+      );
+      allow update: if isValidId(uid) && isValidCompanyVerification(incoming()) && (
+        isAdmin() || (
+          isOwner(uid) &&
+          existing().uid == request.auth.uid &&
+          incoming().uid == existing().uid &&
+          incoming().status == 'pending'
+        )
+      );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Browser Web Push Subscriptions (Owner writes own subscription, SuperAdmin lists for broadcast)
+    match /push_subscriptions/{subId} {
+      allow get: if isValidId(subId) && (isAdmin() || (isSignedIn() && existing().userUid == request.auth.uid));
+      allow list: if isAdmin();
+      allow create: if isValidId(subId) && isSignedIn() && isValidPushSubscription(incoming()) && (
+        isAdmin() || incoming().userUid == request.auth.uid
+      );
+      allow update: if isValidId(subId) && isSignedIn() && isValidPushSubscription(incoming()) && (
+        isAdmin() || (existing().userUid == request.auth.uid && incoming().userUid == request.auth.uid)
+      );
+      allow delete: if isValidId(subId) && isSignedIn() && (
+        isAdmin() || existing().userUid == request.auth.uid
+      );
     }
 
     // Candidate Applications (PII Protected)

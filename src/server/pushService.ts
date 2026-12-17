@@ -66,6 +66,10 @@ export function getPublicVapidKey(): string {
   return vapidPublicKey;
 }
 
+export function isVapidPersistent(): boolean {
+  return Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
+}
+
 export async function savePushSubscription(sub: StoredPushSubscription): Promise<void> {
   if (!sub.endpoint || !sub.keys?.p256dh || !sub.keys?.auth) return;
   subscriptionsMemory.set(sub.endpoint, sub);
@@ -111,8 +115,19 @@ export async function removePushSubscription(endpoint: string): Promise<void> {
   }
 }
 
-async function getAllSubscriptions(): Promise<StoredPushSubscription[]> {
+async function getAllSubscriptions(
+  extraSubscriptions?: StoredPushSubscription[]
+): Promise<StoredPushSubscription[]> {
   const merged = new Map<string, StoredPushSubscription>(subscriptionsMemory);
+
+  if (Array.isArray(extraSubscriptions)) {
+    for (const sub of extraSubscriptions) {
+      if (sub?.endpoint && sub?.keys?.p256dh && sub?.keys?.auth && !merged.has(sub.endpoint)) {
+        merged.set(sub.endpoint, sub);
+      }
+    }
+  }
+
   const dbRes = await selectFromSupabase<any>('push_subscriptions', 'created_at', 500);
   if (dbRes.ok && Array.isArray(dbRes.data)) {
     for (const row of dbRes.data) {
@@ -144,12 +159,13 @@ export interface PushBroadcastInput {
   targetUid?: string;
   targetEmail?: string;
   targetRole?: string;
+  extraSubscriptions?: StoredPushSubscription[];
 }
 
 export async function sendPushBroadcast(
   input: PushBroadcastInput
 ): Promise<{ sent: number; failed: number }> {
-  const allSubs = await getAllSubscriptions();
+  const allSubs = await getAllSubscriptions(input.extraSubscriptions);
   const targets = allSubs.filter((sub) => {
     if (input.targetUid) return sub.userUid === input.targetUid;
     if (input.targetEmail) {

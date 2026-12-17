@@ -19,9 +19,27 @@
         "verificationDocUrl": { "type": "string", "maxLength": 600 },
         "verificationDocName": { "type": "string", "maxLength": 255 },
         "verificationNote": { "type": "string", "maxLength": 600 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
+        "loginCount": { "type": "number" }
       },
       "required": ["email", "name", "role"]
+    },
+    "push_subscriptions": {
+      "title": "Web Push Subscriptions",
+      "description": "Browser Web Push subscriptions for real-time mobile and desktop notifications",
+      "type": "object",
+      "properties": {
+        "endpoint": { "type": "string", "maxLength": 1000 },
+        "p256dh": { "type": "string", "maxLength": 300 },
+        "auth": { "type": "string", "maxLength": 200 },
+        "userUid": { "type": "string", "maxLength": 128 },
+        "userEmail": { "type": "string", "maxLength": 180 },
+        "userRole": { "type": "string", "enum": ["candidat", "entreprise", "superadmin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["endpoint", "p256dh", "auth", "userUid"]
     },
     "company_verifications": {
       "title": "Company Verifications",
@@ -216,6 +234,10 @@
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/users" },
       "description": "User accounts for candidates, companies, and SuperAdmin"
+    },
+    "/push_subscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/push_subscriptions" },
+      "description": "Browser Web Push subscriptions for real-time alert delivery"
     },
     "/company_verifications/{uid}": {
       "schema": { "$ref": "#/entities/company_verifications" },

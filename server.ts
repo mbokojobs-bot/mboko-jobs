@@ -504,7 +504,7 @@ export function createApiApp(): express.Express {
 
   app.post("/api/notifications/publish", requireSuperAdmin, async (req: AuthenticatedRequest, res) => {
     try {
-      const { title, category, summary, linkUrl } = req.body;
+      const { title, category, summary, linkUrl, extraSubscriptions } = req.body;
       if (!title || !summary) {
         return res.status(400).json({
           success: false,
@@ -542,10 +542,32 @@ export function createApiApp(): express.Express {
         linkUrl,
       }).catch((err) => console.error("Broadcast email error:", err));
 
+      const sanitizedExtraSubs = Array.isArray(extraSubscriptions)
+        ? extraSubscriptions
+            .slice(0, 500)
+            .filter(
+              (s: any) =>
+                s &&
+                typeof s.endpoint === "string" &&
+                s.endpoint.startsWith("https://") &&
+                typeof s.p256dh === "string" &&
+                typeof s.auth === "string"
+            )
+            .map((s: any) => ({
+              endpoint: s.endpoint,
+              keys: { p256dh: s.p256dh, auth: s.auth },
+              userUid: typeof s.userUid === "string" ? s.userUid : null,
+              userEmail: typeof s.userEmail === "string" ? s.userEmail : null,
+              userRole: typeof s.userRole === "string" ? s.userRole : "candidat",
+              createdAt: typeof s.createdAt === "string" ? s.createdAt : new Date().toISOString(),
+            }))
+        : [];
+
       const pushResult = await sendPushBroadcast({
         title: `${newNotif.category} — ${newNotif.title}`,
         body: newNotif.summary,
         url: linkUrl || "/#/annonces-concours",
+        extraSubscriptions: sanitizedExtraSubs,
       });
 
       res.status(201).json({
@@ -554,6 +576,7 @@ export function createApiApp(): express.Express {
         notification: newNotif,
         recipientsCount: subscribersList.length,
         pushSentCount: pushResult.sent,
+        pushFailedCount: pushResult.failed,
       });
     } catch (err) {
       console.error("Error in /api/notifications/publish:", err);
@@ -626,12 +649,27 @@ export function createApiApp(): express.Express {
   });
 
   app.post("/api/push/test", requireAuth, async (req: AuthenticatedRequest, res) => {
-    const uid = req.authUser?.uid;
+    const authUser = req.authUser!;
+    const sub = req.body?.subscription;
+    if (sub?.endpoint && sub?.keys?.p256dh && sub?.keys?.auth) {
+      await savePushSubscription({
+        endpoint: String(sub.endpoint),
+        keys: {
+          p256dh: String(sub.keys.p256dh),
+          auth: String(sub.keys.auth),
+        },
+        userUid: authUser.uid,
+        userEmail: authUser.email,
+        userRole: isSuperAdminUser(authUser) ? "superadmin" : "candidat",
+        createdAt: new Date().toISOString(),
+      });
+    }
+
     const result = await sendPushBroadcast({
       title: "Mboko Jobs — Alertes Activées",
       body: "Vous recevrez désormais les nouvelles offres d'emploi et validations en temps réel.",
       url: "/#/annonces-concours",
-      targetUid: uid,
+      targetUid: authUser.uid,
     });
     res.json({
       success: true,

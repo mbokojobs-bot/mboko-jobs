@@ -18,9 +18,19 @@ export interface UserProfile {
   verificationDocName?: string;
   verificationNote?: string;
   rccmNumber?: string;
+  createdAt?: string;
+  lastLoginAt?: string;
+  loginCount?: number;
 }
 
 export const SUPERADMIN_EMAIL = 'mbokojobs@gmail.com';
+
+let registrationInProgress = false;
+export function setRegistrationInProgress(active: boolean) {
+  registrationInProgress = active;
+}
+
+const recordedSessionLogins = new Set<string>();
 
 interface AuthContextType {
   currentUser: UserProfile | null;
@@ -67,6 +77,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const syncUserFromSources = useCallback(async (firebaseUser: typeof auth.currentUser) => {
     if (!firebaseUser) return;
+    if (registrationInProgress) return;
 
     try {
       const idToken = await firebaseUser.getIdToken();
@@ -85,32 +96,81 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isVerifiedSuperAdminEmail(firebaseUser.email, firebaseUser.emailVerified) ||
         Boolean(meRes?.isSuperAdmin);
 
+      const nowIso = new Date().toISOString();
       let profile: UserProfile;
+
       if (userSnap && userSnap.exists()) {
         const raw = userSnap.data() as UserProfile;
+        const alreadyRecorded = recordedSessionLogins.has(firebaseUser.uid);
+        const nextCount = alreadyRecorded
+          ? typeof raw.loginCount === 'number'
+            ? raw.loginCount
+            : 1
+          : (typeof raw.loginCount === 'number' ? raw.loginCount : 0) + 1;
+
         profile = {
           ...raw,
           id: firebaseUser.uid,
           email: raw.email || firebaseUser.email || '',
           role: superAdminByToken ? 'superadmin' : raw.role || 'candidat',
+          createdAt: raw.createdAt || nowIso,
+          lastLoginAt: alreadyRecorded ? raw.lastLoginAt || nowIso : nowIso,
+          loginCount: nextCount,
         };
-        if (superAdminByToken && raw.role !== 'superadmin') {
-          setDoc(userDocRef, profile, { merge: true }).catch(() => {});
+
+        if (!alreadyRecorded) {
+          recordedSessionLogins.add(firebaseUser.uid);
+          setDoc(
+            userDocRef,
+            superAdminByToken && raw.role !== 'superadmin'
+              ? { ...profile, role: 'superadmin' }
+              : { lastLoginAt: nowIso, loginCount: nextCount },
+            { merge: true }
+          ).catch(() => {});
+        } else if (superAdminByToken && raw.role !== 'superadmin') {
+          setDoc(userDocRef, { ...profile, role: 'superadmin' }, { merge: true }).catch(() => {});
         }
-      } else {
+      } else if (superAdminByToken) {
         profile = {
           id: firebaseUser.uid,
           name:
             firebaseUser.displayName ||
             firebaseUser.email?.split('@')[0] ||
-            'Utilisateur Mboko',
-          email: firebaseUser.email || '',
-          role: superAdminByToken ? 'superadmin' : 'candidat',
+            'Super Admin Mboko',
+          email: firebaseUser.email || SUPERADMIN_EMAIL,
+          role: 'superadmin',
           phone: firebaseUser.phoneNumber || '+237 600000000',
           city: 'Douala',
           avatarUrl: firebaseUser.photoURL || '',
+          createdAt: nowIso,
+          lastLoginAt: nowIso,
+          loginCount: 1,
         };
+        recordedSessionLogins.add(firebaseUser.uid);
         setDoc(userDocRef, profile, { merge: true }).catch(() => {});
+      } else if (userSnap && !userSnap.exists()) {
+        // Strict registration enforcement: never auto-log unregistered non-admin accounts
+        if (!registrationInProgress) {
+          localStorage.removeItem('mboko_jobs_user');
+          setCurrentUser(null);
+          await signOut(auth).catch(() => {});
+        }
+        return;
+      } else {
+        // Firestore temporarily unreachable: keep existing cached profile if matching uid
+        const saved = localStorage.getItem('mboko_jobs_user');
+        if (saved) {
+          try {
+            const parsed = JSON.parse(saved) as UserProfile;
+            if (parsed.id === firebaseUser.uid) {
+              setCurrentUser(parsed);
+              return;
+            }
+          } catch {
+            // Fall through
+          }
+        }
+        return;
       }
 
       if (meRes?.verification) {
@@ -138,6 +198,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (firebaseUser) {
         await syncUserFromSources(firebaseUser);
       } else {
+        recordedSessionLogins.clear();
         setCurrentUser(null);
         localStorage.removeItem('mboko_jobs_user');
       }
@@ -169,6 +230,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isVerifiedSuperAdminEmail(fbUser?.email, fbUser?.emailVerified)
         ? { ...user, role: 'superadmin' }
         : user;
+    if (normalizedUser.id) {
+      recordedSessionLogins.add(normalizedUser.id);
+    }
     localStorage.setItem('mboko_jobs_user', JSON.stringify(normalizedUser));
     setCurrentUser(normalizedUser);
     setIsAuthOpen(false);

@@ -10,10 +10,13 @@ import { SplashScreen } from './components/SplashScreen';
 import { PWAStatusControls } from './components/PWAStatusControls';
 import { useSEO } from './hooks/useSEO';
 import { useAuth } from './context/AuthContext';
+import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { db } from './lib/firebase';
 import {
   isPushSupported,
   getCurrentPushStatus,
   subscribeToSystemPush,
+  showInstantLocalNotification,
 } from './lib/pushNotifications';
 
 import { Home } from './pages/Home';
@@ -116,12 +119,58 @@ export default function App() {
     };
   }, [currentUser]);
 
+  // Real-time Firestore broadcast listener so active PWA/browser users always get live OS notifications
+  useEffect(() => {
+    let initialized = false;
+    const seenIds = new Set<string>();
+    const q = query(
+      collection(db, 'annonces_et_evenements'),
+      orderBy('createdAt', 'desc'),
+      limit(5)
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        if (!initialized) {
+          snapshot.docs.forEach((d) => seenIds.add(d.id));
+          initialized = true;
+          return;
+        }
+        snapshot.docChanges().forEach((change) => {
+          if (change.type === 'added' && !seenIds.has(change.doc.id)) {
+            seenIds.add(change.doc.id);
+            const data = change.doc.data() as {
+              title?: string;
+              description?: string;
+              type?: string;
+            };
+            if (data.title && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+              showInstantLocalNotification(
+                `${data.type || 'Alerte Mboko Jobs'} — ${data.title}`,
+                data.description || 'Nouvelle annonce disponible sur Mboko Jobs.',
+                '/#/annonces-concours'
+              );
+            }
+          }
+        });
+      },
+      () => {
+        // Ignore silent listener errors
+      }
+    );
+
+    return () => unsubscribe();
+  }, []);
+
   const handleEnableSystemPush = async () => {
     setPushActivating(true);
     const idToken = await getIdToken();
     const res = await subscribeToSystemPush({
       idToken,
       role: currentUser?.role || 'candidat',
+      userUid: currentUser?.id || null,
+      userEmail: currentUser?.email || null,
     });
     setPushActivating(false);
     setPushFeedback(res.message);

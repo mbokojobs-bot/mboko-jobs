@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
-import { getSupabaseClient } from './supabaseClient';
+import { getSupabaseClient } from './supabaseClient.js';
 
 export const SUPERADMIN_EMAIL = (
   process.env.ADMIN_EMAIL || 'mbokojobs@gmail.com'

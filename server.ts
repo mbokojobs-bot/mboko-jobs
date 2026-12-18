@@ -10,8 +10,8 @@ import {
   initialServices,
   initialArticles,
   initialStats,
-} from "./src/data/mockData";
-import {
+} from "./src/data/mockData.js";
+import type {
   CandidateApplication,
   EmployerRequest,
   CompanyMiniSite,
@@ -20,7 +20,7 @@ import {
   EventProposal,
   CompanyVerificationRecord,
   VerificationStatus,
-} from "./src/types";
+} from "./src/types.js";
 import {
   sendCandidateConfirmationEmail,
   sendAdminApplicationNotification,
@@ -31,7 +31,7 @@ import {
   sendBroadcastNotificationEmail,
   sendNewCompanyVerificationEmail,
   sendCompanyVerificationDecisionEmail,
-} from "./src/server/emailService";
+} from "./src/server/emailService.js";
 import {
   insertIntoSupabase,
   upsertIntoSupabase,
@@ -39,15 +39,15 @@ import {
   getSupabaseClient,
   getSupabaseAdminClient,
   hasSupabaseAdminKey,
-} from "./src/server/supabaseClient";
+} from "./src/server/supabaseClient.js";
 import {
-  AuthenticatedRequest,
+  type AuthenticatedRequest,
   extractAuthUser,
   isSuperAdminUser,
   requireAuth,
   requireSuperAdmin,
   SUPERADMIN_EMAIL,
-} from "./src/server/authMiddleware";
+} from "./src/server/authMiddleware.js";
 import {
   ensureVapidReady,
   getPushDiagnosticsSnapshot,
@@ -59,7 +59,7 @@ import {
   sendDiagnosticPush,
   sendDirectPushToSubscription,
   sendPushBroadcast,
-} from "./src/server/pushService";
+} from "./src/server/pushService.js";
 
 dotenv.config();
 

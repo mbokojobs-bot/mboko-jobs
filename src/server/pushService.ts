@@ -9,7 +9,7 @@ import {
   insertIntoSupabase,
   selectFromSupabase,
   upsertIntoSupabase,
-} from './supabaseClient';
+} from './supabaseClient.js';
 
 export interface StoredPushSubscription {
   endpoint: string;

@@ -9,7 +9,7 @@ import './index.css';
 preloadCriticalImages();
 
 const CACHE_VERSION_KEY = 'mboko_asset_cache_version';
-const CURRENT_CACHE_VERSION = 'v3-webp';
+const CURRENT_CACHE_VERSION = 'v4-supabase-push';
 if (typeof window !== 'undefined') {
   try {
     if (localStorage.getItem(CACHE_VERSION_KEY) !== CURRENT_CACHE_VERSION) {
@@ -17,7 +17,7 @@ if (typeof window !== 'undefined') {
       if ('caches' in window) {
         caches.keys().then((keys) => {
           keys.forEach((key) => {
-            if (!key.includes('v3')) {
+            if (!key.includes('v4')) {
               caches.delete(key).catch(() => {});
             }
           });

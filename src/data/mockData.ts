@@ -1,4 +1,4 @@
-import { CompanyMiniSite, RecruitmentEvent, JobService, Article, PlatformStats } from '../types';
+import type { CompanyMiniSite, RecruitmentEvent, JobService, Article, PlatformStats } from '../types.js';
 
 export const initialStats: PlatformStats = {
   cvsProcessed: 1420,
